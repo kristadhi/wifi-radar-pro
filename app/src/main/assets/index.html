@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>WiFi Radar Pro</title>
+<style>
+  :root {
+    --bg: #0b0f14;
+    --card: #131a22;
+    --border: #22303f;
+    --text: #e6edf3;
+    --muted: #8b9bb0;
+    --green: #00e676;
+    --yellow: #ffea00;
+    --orange: #ff9100;
+    --red: #ff3d00;
+    --cyan: #00b0ff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { background: var(--bg); color: var(--text); padding: 10px; font-size: 13px; }
+  .header { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; }
+  .title { font-weight: 700; font-size: 15px; color: var(--cyan); display: flex; align-items: center; gap: 6px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+  .stats-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; }
+  .stat-box { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 6px; text-align: center; }
+  .stat-val { font-size: 14px; font-weight: 700; color: #fff; }
+  .stat-lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+  .controls { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  button, select { background: var(--card); color: var(--text); border: 1px solid var(--border); padding: 6px 10px; border-radius: 7px; font-size: 12px; font-weight: 600; }
+  button.active { background: #004d40; border-color: var(--green); color: var(--green); }
+  .radar-box { background: var(--card); border: 1px solid var(--cyan); border-radius: 10px; padding: 10px; margin-bottom: 8px; display: none; }
+  .radar-box.show { display: block; }
+  .radar-dist { font-size: 28px; font-weight: 800; color: var(--green); text-align: center; margin: 4px 0; }
+  canvas { width: 100%; height: 65px; background: #080b0f; border-radius: 6px; border: 1px solid var(--border); display: block; margin-top: 6px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-bottom: 8px; position: relative; }
+  .card.connected { border-color: var(--cyan); }
+  .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .ssid { font-size: 15px; font-weight: 700; color: #fff; word-break: break-all; }
+  .vendor { font-size: 11px; color: var(--cyan); font-weight: 600; margin-top: 2px; }
+  .dist-badge { text-align: right; min-width: 72px; }
+  .dist-num { font-size: 17px; font-weight: 800; }
+  .rssi-num { font-size: 11px; color: var(--muted); }
+  .bar-bg { width: 100%; height: 5px; background: #1e2833; border-radius: 3px; overflow: hidden; margin: 7px 0; }
+  .bar-fill { height: 100%; transition: width 0.3s; }
+  .meta-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; font-size: 11px; color: var(--muted); background: #0e141b; padding: 6px; border-radius: 6px; }
+  .meta-grid span b { color: var(--text); }
+  .card-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 7px; font-size: 11px; }
+  .badge { padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; background: #1d2733; }
+  .log-panel { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-top: 10px; }
+  .log-list { max-height: 130px; overflow-y: auto; font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .log-item { padding: 4px 0; border-bottom: 1px solid #1b242f; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="title"><div class="dot" id="scanDot"></div> WiFi Radar Pro</div>
+  <div style="display:flex;gap:5px;">
+    <button onclick="manualScan()">Scan</button>
+    <button id="btnAuto" class="active" onclick="toggleAuto()">Live: ON</button>
+  </div>
+</div>
+
+<div class="stats-bar">
+  <div class="stat-box"><div class="stat-val" id="stCount">0</div><div class="stat-lbl">Router</div></div>
+  <div class="stat-box"><div class="stat-val" id="stBest">-</div><div class="stat-lbl">Terdekat</div></div>
+  <div class="stat-box"><div class="stat-val" id="stTx">-</div><div class="stat-lbl">Tx Speed</div></div>
+  <div class="stat-box"><div class="stat-val" id="stIp" style="font-size:11px;padding-top:2px;">-</div><div class="stat-lbl">IP Lokal</div></div>
+</div>
+
+<div class="controls">
+  <select id="envFactor" onchange="reRender()">
+    <option value="2.0">Lingkungan: Outdoor (n=2.0)</option>
+    <option value="2.7" selected>Lingkungan: Indoor Ringan (n=2.7)</option>
+    <option value="3.3">Lingkungan: Banyak Tembok (n=3.3)</option>
+  </select>
+  <select id="bandFilter" onchange="reRender()">
+    <option value="ALL">Semua Band</option>
+    <option value="2.4">2.4 GHz</option>
+    <option value="5">5 GHz</option>
+  </select>
+  <button id="btnBeep" onclick="toggleBeep()">Audio Radar: OFF</button>
+</div>
+
+<div class="radar-box" id="radarBox">
+  <div style="display:flex;justify-content:space-between;align-items:center;">
+    <strong id="targetTitle" style="color:var(--cyan);">Target Router</strong>
+    <button onclick="closeTarget()" style="padding:2px 8px;">Tutup</button>
+  </div>
+  <div class="radar-dist" id="targetDist">0.0 m</div>
+  <div style="text-align:center;font-size:11px;color:var(--muted);" id="targetDetail">-</div>
+  <canvas id="signalChart" width="320" height="65"></canvas>
+</div>
+
+<div id="networkList">
+  <div style="text-align:center;padding:30px;color:var(--muted);">Memindai router Wi-Fi di sekitar perangkat...</div>
+</div>
+
+<div class="log-panel">
+  <div style="display:flex;justify-content:space-between;align-items:center;">
+    <strong>Mapping Cakupan Sinyal (<span id="logCount">0</span> titik)</strong>
+    <div style="display:flex;gap:5px;">
+      <button onclick="recordPoint()" style="border-color:var(--cyan);color:var(--cyan);">+ Catat Titik</button>
+      <button onclick="exportCSV()">Export CSV</button>
+    </div>
+  </div>
+  <div class="log-list" id="logList">Belum ada titik mapping yang dicatat.</div>
+</div>
+
+<script>
+const OUI_DB = {
+  "50C7BF":"TP-Link","F4F26D":"TP-Link","C025E9":"TP-Link","14CC20":"TP-Link","E894F6":"TP-Link","98DAC4":"TP-Link","B0BE76":"TP-Link","60E327":"TP-Link","8416F9":"TP-Link","30B5C2":"TP-Link","D807B6":"TP-Link","AC84C6":"TP-Link","001D0F":"TP-Link","A42BB0":"TP-Link","EC086B":"TP-Link","74DA38":"TP-Link",
+  "00E0FC":"Huawei","4846FB":"Huawei","70723C":"Huawei","8828B3":"Huawei","D46AA8":"Huawei","E0247F":"Huawei","F8E811":"Huawei","240995":"Huawei","54A51B":"Huawei","AC853D":"Huawei","04F938":"Huawei","346BD3":"Huawei","8038BC":"Huawei","C8D15E":"Huawei","F4C714":"Huawei",
+  "0019CB":"ZTE","002293":"ZTE","34E0CF":"ZTE","5422F8":"ZTE","74A78E":"ZTE","9C6F52":"ZTE","C864C7":"ZTE","DC028E":"ZTE","F86CE1":"ZTE","2C957F":"ZTE","4C16FC":"ZTE","84742A":"ZTE","B4B362":"ZTE","E01954":"ZTE",
+  "000C42":"MikroTik","4C5E0C":"MikroTik","6C3B6B":"MikroTik","B869F4":"MikroTik","CC2DE0":"MikroTik","D4CA6D":"MikroTik","E48D8C":"MikroTik","2CC81B":"MikroTik","744D28":"MikroTik","DC2C6E":"MikroTik","085531":"MikroTik","18FD74":"MikroTik","48A98A":"MikroTik","C4AD34":"MikroTik",
+  "00156D":"Ubiquiti UniFi","002722":"Ubiquiti UniFi","0418D6":"Ubiquiti UniFi","18E829":"Ubiquiti UniFi","24A43C":"Ubiquiti UniFi","44D9E7":"Ubiquiti UniFi","687251":"Ubiquiti UniFi","7483C2":"Ubiquiti UniFi","788A20":"Ubiquiti UniFi","802AA8":"Ubiquiti UniFi","B4FBE4":"Ubiquiti UniFi","DC9FDB":"Ubiquiti UniFi","E063DA":"Ubiquiti UniFi","F09FC2":"Ubiquiti UniFi","FC2A54":"Ubiquiti UniFi",
+  "0011D8":"Asus","001731":"Asus","04D4C4":"Asus","08606E":"Asus","10BF48":"Asus","14DDA9":"Asus","1C872C":"Asus","2C56DC":"Asus","3085A9":"Asus","38D547":"Asus","40B076":"Asus","50465D":"Asus","6045CB":"Asus","708BCD":"Asus","AC220B":"Asus","B06EBF":"Asus","D850E6":"Asus","F46D04":"Asus",
+  "C83A35":"Tenda","0495E6":"Tenda","500F80":"Tenda","B0DFC1":"Tenda","CC2D21":"Tenda","D83214":"Tenda","E865D4":"Tenda",
+  "00055D":"D-Link","000D88":"D-Link","00179A":"D-Link","001CF0":"D-Link","00265A":"D-Link","14D64D":"D-Link","1C7EE5":"D-Link","28107B":"D-Link","340804":"D-Link","78542E":"D-Link","9094E4":"D-Link","B8A386":"D-Link","C8BE19":"D-Link","F07D68":"D-Link",
+  "001A11":"Ruijie/Reyee","58696C":"Ruijie/Reyee","70A8E3":"Ruijie/Reyee","800588":"Ruijie/Reyee","C470AB":"Ruijie/Reyee","EC172F":"Ruijie/Reyee",
+  "000AC2":"FiberHome","2008ED":"FiberHome","3891D5":"FiberHome","485702":"FiberHome","6813E2":"FiberHome","849FB5":"FiberHome","AC202E":"FiberHome","C850E9":"FiberHome","E4C146":"FiberHome",
+  "04CF8C":"Xiaomi","14F65A":"Xiaomi","286C07":"Xiaomi","34CE00":"Xiaomi","50642B":"Xiaomi","640980":"Xiaomi","7811DC":"Xiaomi","8CBEBE":"Xiaomi","9C99A0":"Xiaomi","B0E235":"Xiaomi","D4970B":"Xiaomi","F8A45F":"Xiaomi",
+  "000625":"Linksys","0014BF":"Linksys","001839":"Linksys","001A70":"Linksys","002129":"Linksys","20AA4B":"Linksys","586D8F":"Linksys","687F74":"Linksys","C05627":"Linksys",
+  "048D38":"Totolink","784476":"Totolink","F42853":"Totolink",
+  "18D6C7":"Mercusys","30DE4B":"Mercusys","482254":"Mercusys","9C216A":"Mercusys","C006C3":"Mercusys",
+  "000B86":"Aruba/HPE","001A1E":"Aruba/HPE","186472":"Aruba/HPE","204C03":"Aruba/HPE","40E3D6":"Aruba/HPE","6CF37F":"Aruba/HPE","94B40F":"Aruba/HPE","D8C7C8":"Aruba/HPE"
+};
+
+let lastPayload = null;
+let autoScan = true;
+let targetBssid = null;
+let signalHistory = [];
+let beepEnabled = false;
+let audioCtx = null;
+let mappingLogs = [];
+
+function detectVendor(bssid) {
+  if (!bssid || bssid.length < 8) return "Unknown Device";
+  const clean = bssid.replace(/:/g, "").toUpperCase();
+  const prefix = clean.substring(0, 6);
+  if (OUI_DB[prefix]) return OUI_DB[prefix];
+  const secondChar = clean.charAt(1);
+  if (["2", "6", "A", "E"].includes(secondChar)) {
+    return "Hotspot HP / Randomized MAC";
+  }
+  return "Router / AP (" + bssid.substring(0, 8) + ")";
+}
+
+function calcDistance(rssi, freqMhz) {
+  const n = parseFloat(document.getElementById("envFactor").value) || 2.7;
+  const exp = (27.55 - (20 * Math.log10(freqMhz)) + Math.abs(rssi)) / (10 * n);
+  const meters = Math.pow(10, exp);
+  return Math.max(0.2, meters);
+}
+
+function freqToChannel(freq) {
+  if (freq === 2484) return 14;
+  if (freq >= 2412 && freq <= 2472) return Math.round((freq - 2407) / 5);
+  if (freq >= 5180 && freq <= 5885) return Math.round((freq - 5000) / 5);
+  if (freq >= 5955 && freq <= 7115) return Math.round((freq - 5950) / 5);
+  return "?";
+}
+
+function widthLabel(code) {
+  return ["20 MHz", "40 MHz", "80 MHz", "160 MHz", "80+80 MHz"][code] || "20 MHz";
+}
+
+function parseSecurity(cap) {
+  if (!cap) return "OPEN";
+  if (cap.includes("SAE") || cap.includes("WPA3")) return "WPA3";
+  if (cap.includes("WPA2")) return "WPA2";
+  if (cap.includes("WPA")) return "WPA";
+  if (cap.includes("WEP")) return "WEP";
+  return "OPEN";
+}
+
+function rssiQuality(rssi) {
+  if (rssi >= -50) return { pct: 100, color: "var(--green)" };
+  if (rssi <= -100) return { pct: 0, color: "var(--red)" };
+  const pct = 2 * (rssi + 100);
+  let color = "var(--green)";
+  if (pct < 40) color = "var(--red)";
+  else if (pct < 65) color = "var(--orange)";
+  else if (pct < 80) color = "var(--yellow)";
+  return { pct, color };
+}
+
+window.onWifiData = function(data) {
+  lastPayload = data;
+  reRender();
+};
+
+function reRender() {
+  if (!lastPayload) return;
+  const bandFilter = document.getElementById("bandFilter").value;
+  const nets = (lastPayload.networks || []).filter(n => {
+    if (bandFilter === "2.4") return n.freq < 3000;
+    if (bandFilter === "5") return n.freq >= 5000;
+    return true;
+  });
+
+  document.getElementById("stCount").textContent = nets.length;
+  document.getElementById("stTx").textContent = (lastPayload.txSpeedMbps > 0) ? lastPayload.txSpeedMbps + " Mbps" : "-";
+  document.getElementById("stIp").textContent = lastPayload.localIp || "-";
+
+  if (nets.length > 0) {
+    const nearestDist = calcDistance(nets[0].rssi, nets[0].freq);
+    document.getElementById("stBest").textContent = nearestDist.toFixed(1) + "m";
+  } else {
+    document.getElementById("stBest").textContent = "-";
+  }
+
+  if (targetBssid) {
+    const t = (lastPayload.networks || []).find(x => x.bssid === targetBssid);
+    if (t) {
+      const dist = calcDistance(t.rssi, t.freq);
+      document.getElementById("targetTitle").textContent = (t.ssid || "[Hidden SSID]") + " • " + detectVendor(t.bssid);
+      document.getElementById("targetDist").textContent = dist.toFixed(2) + " meter";
+      document.getElementById("targetDetail").textContent = `RSSI: ${t.rssi} dBm | Ch ${freqToChannel(t.freq)} (${t.freq} MHz) | ${parseSecurity(t.sec)}`;
+      signalHistory.push(t.rssi);
+      if (signalHistory.length > 40) signalHistory.shift();
+      drawChart();
+      if (beepEnabled) playGeigerBeep(t.rssi);
+    }
+  }
+
+  const container = document.getElementById("networkList");
+  if (nets.length === 0) {
+    container.innerHTML = `<div style="text-align:center;padding:25px;color:var(--muted);">Tidak ada router Wi-Fi terdeteksi pada filter ini. Pastikan GPS/Lokasi aktif.</div>`;
+    return;
+  }
+
+  let html = "";
+  nets.forEach(n => {
+    const dist = calcDistance(n.rssi, n.freq);
+    const qual = rssiQuality(n.rssi);
+    const vendor = detectVendor(n.bssid);
+    const band = n.freq >= 5900 ? "6 GHz" : (n.freq >= 5000 ? "5 GHz" : "2.4 GHz");
+    const ch = freqToChannel(n.freq);
+    const sec = parseSecurity(n.sec);
+    const isConn = (n.bssid === lastPayload.connectedBssid);
+
+    html += `
+      <div class="card ${isConn ? 'connected' : ''}">
+        <div class="card-top">
+          <div>
+            <div class="ssid">${escapeHtml(n.ssid || "[Hidden Network]")} ${isConn ? '<span class="badge" style="color:var(--cyan);">TERHUBUNG</span>' : ''}</div>
+            <div class="vendor">${vendor} • <span style="color:var(--muted);font-weight:400;">${n.bssid}</span></div>
+          </div>
+          <div class="dist-badge">
+            <div class="dist-num" style="color:${qual.color};">${dist.toFixed(1)} m</div>
+            <div class="rssi-num">${n.rssi} dBm (${qual.pct}%)</div>
+          </div>
+        </div>
+        <div class="bar-bg"><div class="bar-fill" style="width:${qual.pct}%;background:${qual.color};"></div></div>
+        <div class="meta-grid">
+          <span>Band: <b>${band}</b></span>
+          <span>Ch: <b>${ch} (${widthLabel(n.width)})</b></span>
+          <span>Freq: <b>${n.freq} MHz</b></span>
+          <span>Sec: <b>${sec}</b></span>
+          <span>Tx: <b>${isConn ? lastPayload.txSpeedMbps + ' Mbps' : 'N/A'}</b></span>
+          <span>Sinyal: <b>${qual.pct >= 70 ? 'Kuat' : (qual.pct >= 45 ? 'Sedang' : 'Lemah')}</b></span>
+        </div>
+        <div class="card-actions">
+          <span style="color:var(--muted);">Klik Lacak untuk radar jarak & grafik</span>
+          <button onclick="selectTarget('${n.bssid}')" style="border-color:var(--green);color:var(--green);">Lacak Router</button>
+        </div>
+      </div>
+    `;
+  });
+  container.innerHTML = html;
+}
+
+function selectTarget(bssid) {
+  targetBssid = bssid;
+  signalHistory = [];
+  document.getElementById("radarBox").classList.add("show");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  reRender();
+}
+
+function closeTarget() {
+  targetBssid = null;
+  document.getElementById("radarBox").classList.remove("show");
+}
+
+function drawChart() {
+  const canvas = document.getElementById("signalChart");
+  const ctx = canvas.getContext("2d");
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  if (signalHistory.length < 2) return;
+
+  ctx.strokeStyle = "#00e676";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  signalHistory.forEach((val, idx) => {
+    const x = (idx / (signalHistory.length - 1)) * w;
+    const norm = Math.max(0, Math.min(1, (val + 100) / 70));
+    const y = h - (norm * (h - 10)) - 5;
+    if (idx === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+}
+
+function toggleBeep() {
+  beepEnabled = !beepEnabled;
+  const btn = document.getElementById("btnBeep");
+  btn.textContent = beepEnabled ? "Audio Radar: ON" : "Audio Radar: OFF";
+  btn.classList.toggle("active", beepEnabled);
+  if (beepEnabled && !audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+}
+
+function playGeigerBeep(rssi) {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  const freq = Math.max(300, Math.min(1400, 1400 + (rssi + 35) * 15));
+  osc.frequency.value = freq;
+  gain.gain.value = 0.08;
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + 0.07);
+}
+
+function recordPoint() {
+  if (!lastPayload || !lastPayload.networks || lastPayload.networks.length === 0) {
+    alert("Belum ada data router terdeteksi.");
+    return;
+  }
+  const label = prompt("Nama titik lokasi (misal: Ruang Tamu / Sudut Kiri / Teras):", "Titik #" + (mappingLogs.length + 1));
+  if (!label) return;
+  const now = new Date().toLocaleTimeString();
+  const top = targetBssid
+    ? (lastPayload.networks.find(x => x.bssid === targetBssid) || lastPayload.networks[0])
+    : lastPayload.networks[0];
+
+  const dist = calcDistance(top.rssi, top.freq).toFixed(2);
+  mappingLogs.unshift({
+    time: now,
+    label: label,
+    ssid: top.ssid || "Hidden",
+    bssid: top.bssid,
+    vendor: detectVendor(top.bssid),
+    rssi: top.rssi,
+    freq: top.freq,
+    dist: dist
+  });
+
+  document.getElementById("logCount").textContent = mappingLogs.length;
+  document.getElementById("logList").innerHTML = mappingLogs.map(item =>
+    `<div class="log-item"><b>[${item.time}] ${escapeHtml(item.label)}</b> — ${escapeHtml(item.ssid)} (${item.vendor}) | <b>${item.rssi} dBm</b> | Jarak: <b>${item.dist}m</b></div>`
+  ).join("");
+}
+
+function exportCSV() {
+  if (mappingLogs.length === 0) {
+    alert("Catat minimal 1 titik terlebih dahulu.");
+    return;
+  }
+  let csv = "Waktu,Titik Lokasi,SSID,BSSID,Merk Router,RSSI (dBm),Frekuensi (MHz),Estimasi Jarak (m)\n";
+  mappingLogs.forEach(r => {
+    csv += `"${r.time}","${r.label}","${r.ssid}","${r.bssid}","${r.vendor}",${r.rssi},${r.freq},${r.dist}\n`;
+  });
+  if (window.AndroidWifi && window.AndroidWifi.saveCsv) {
+    window.AndroidWifi.saveCsv(csv);
+  }
+}
+
+function manualScan() {
+  if (window.AndroidWifi) window.AndroidWifi.forceScan();
+}
+
+function toggleAuto() {
+  autoScan = !autoScan;
+  const btn = document.getElementById("btnAuto");
+  btn.textContent = autoScan ? "Live: ON" : "Live: PAUSE";
+  btn.classList.toggle("active", autoScan);
+  document.getElementById("scanDot").style.visibility = autoScan ? "visible" : "hidden";
+  if (window.AndroidWifi) window.AndroidWifi.setAutoScan(autoScan);
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+}
+</script>
+</body>
+</html>
