@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>GRANDY WiFi Radar Pro v1.2 Alpha</title>
+<title>GRANDY WiFi Radar Pro v1.3 Alpha</title>
 <style>
   :root {
     --bg: #0a0e13;
@@ -21,15 +21,17 @@
   }
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   body { background: var(--bg); color: var(--text); padding: 8px 8px 66px 8px; font-size: 12.5px; }
-  .header { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; }
-  .title { font-weight: 800; font-size: 13px; color: var(--cyan); display: flex; align-items: center; gap: 5px; }
-  .ver-tag { font-size: 9.5px; background: #162638; color: var(--green); padding: 2px 5px; border-radius: 4px; border: 1px solid #1f4d3a; }
+  .header { display: flex; justify-content: space-between; align-items: center; padding: 7px 9px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 6px; }
+  .title { font-weight: 800; font-size: 12.5px; color: var(--cyan); display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .ver-tag { font-size: 9px; background: #162638; color: var(--green); padding: 2px 5px; border-radius: 4px; border: 1px solid #1f4d3a; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse 1.2s infinite; }
   @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
 
-  .tab-bar { position: fixed; bottom: 0; left: 0; right: 0; background: #0d131a; border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(5, 1fr); z-index: 99; padding: 4px 2px; }
-  .tab-btn { background: transparent; border: none; color: var(--muted); padding: 6px 2px; font-size: 10px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 2px; border-radius: 6px; }
-  .tab-btn span.ico { font-size: 15px; }
+  .fusion-bar { display: flex; justify-content: space-between; align-items: center; background: #0d1620; border: 1px solid #1c2e40; border-radius: 7px; padding: 4px 8px; margin-bottom: 8px; font-size: 10px; }
+
+  .tab-bar { position: fixed; bottom: 0; left: 0; right: 0; background: #0d131a; border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(6, 1fr); z-index: 99; padding: 4px 1px; }
+  .tab-btn { background: transparent; border: none; color: var(--muted); padding: 5px 1px; font-size: 9px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 2px; border-radius: 6px; }
+  .tab-btn span.ico { font-size: 14px; }
   .tab-btn.active { color: var(--cyan); background: #14202e; }
 
   .page { display: none; }
@@ -38,7 +40,7 @@
   .stats-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 8px; }
   .stat-box { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 6px 4px; text-align: center; }
   .stat-val { font-size: 13px; font-weight: 800; color: #fff; }
-  .stat-lbl { font-size: 9.5px; color: var(--muted); text-transform: uppercase; margin-top: 1px; }
+  .stat-lbl { font-size: 9px; color: var(--muted); text-transform: uppercase; margin-top: 1px; }
 
   .controls { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 8px; }
   button, select, input { background: var(--card); color: var(--text); border: 1px solid var(--border); padding: 6px 9px; border-radius: 7px; font-size: 11.5px; font-weight: 600; }
@@ -74,16 +76,28 @@
   .t-low { background: #073b22; color: var(--green); border: 1px solid #00a152; }
   .t-med { background: #3b2e05; color: var(--yellow); border: 1px solid #c7a500; }
   .t-high { background: #3d1007; color: var(--red); border: 1px solid #c62828; }
+
+  .mode-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+  .mode-btn { padding: 9px 4px; border-radius: 9px; text-align: center; font-size: 11px; font-weight: 800; border: 1px solid var(--border); background: var(--card); color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .mode-btn span.m-ico { font-size: 18px; }
+  .mode-btn.active { background: #0c3547; border-color: var(--cyan); color: #fff; box-shadow: 0 0 10px rgba(0, 176, 255, 0.25); }
+  .hist-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; border-bottom: 1px solid #1b2530; font-size: 11.5px; }
 </style>
 </head>
 <body>
 
 <div class="header">
-  <div class="title"><div class="dot" id="scanDot"></div> GRANDY WiFi Radar Pro <span class="ver-tag">V1.2 ALPHA</span></div>
-  <div style="display:flex;gap:5px;">
-    <button onclick="manualRefresh()">Scan</button>
-    <button id="btnAuto" class="active" onclick="toggleAuto()">Live: ON</button>
+  <div class="title"><div class="dot" id="scanDot"></div> GRANDY WiFi Radar Pro <span class="ver-tag">V1.3 ALPHA</span></div>
+  <div style="display:flex;gap:4px;">
+    <button onclick="manualRefresh()" style="padding:5px 8px;">Scan</button>
+    <button id="btnAuto" class="active" onclick="toggleAuto()" style="padding:5px 8px;">Live: ON</button>
   </div>
+</div>
+
+<!-- STATUS KOLABORASI SENSOR ONLINE & OFFLINE -->
+<div class="fusion-bar">
+  <span id="fusionNetBadge" style="font-weight:800;color:var(--green);">🌐 HYBRID ONLINE + OFFLINE</span>
+  <span id="fusionSensorBadge" style="color:var(--muted);">GNSS • Baro • Step • Accel • Compass</span>
 </div>
 
 <!-- ==================== TAB 1: WI-FI RADAR + SPEKTRUM + PING + VAULT ==================== -->
@@ -111,7 +125,6 @@
     <button class="primary" onclick="toggleVaultPanel()">🔑 Brankas (<span id="vaultCount">0</span>)</button>
   </div>
 
-  <!-- PANEL BARU: SPEKTRUM KANAL WI-FI & UJI PING/JITTER -->
   <div class="card" id="analyzerPanel" style="border-color:var(--cyan);">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
       <strong style="color:var(--cyan);">📊 Spektrum Interferensi Kanal & Uji Ping</strong>
@@ -128,7 +141,6 @@
 
     <canvas id="spectrumCanvas" width="330" height="105" style="width:100%;height:105px;"></canvas>
 
-    <!-- UJI PING & JITTER REAL-TIME -->
     <div style="background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:7px;margin-top:4px;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
         <strong style="font-size:11.5px;color:#fff;">⚡ Uji Latensi Router & Internet</strong>
@@ -356,13 +368,163 @@
   </div>
 </div>
 
-<!-- Bottom Navigation -->
+<!-- ==================== TAB 6: PEDOMETER & TELEMETRI PERJALANAN MULTI-MODA ==================== -->
+<div id="page-pedo" class="page">
+  <!-- 3 TOMBOL PILIHAN MODA TRANSPORTASI / GERAK -->
+  <div class="mode-grid">
+    <button id="btnModeWalk" class="mode-btn active" onclick="selectPedoMode('walk')">
+      <span class="m-ico">🚶</span>
+      <span>1. Kaki</span>
+    </button>
+    <button id="btnModeRoad" class="mode-btn" onclick="selectPedoMode('road')">
+      <span class="m-ico">🏍️🚗</span>
+      <span>2. Motor / Mobil</span>
+    </button>
+    <button id="btnModeTransit" class="mode-btn" onclick="selectPedoMode('transit')">
+      <span class="m-ico">🚆✈️</span>
+      <span>3. Kereta / Pesawat</span>
+    </button>
+  </div>
+
+  <!-- ========== SUB-VIEW 1: MODE JALAN KAKI (PEDOMETER + JAM/TANGGAL/BULAN/TAHUN) ========== -->
+  <div id="pedo-view-walk">
+    <div class="stats-bar">
+      <div class="stat-box"><div class="stat-val" style="color:var(--green);" id="walkStepsNow">0</div><div class="stat-lbl">Step Sesi</div></div>
+      <div class="stat-box"><div class="stat-val" style="color:var(--cyan);" id="walkStepsToday">0</div><div class="stat-lbl">Hari Ini</div></div>
+      <div class="stat-box"><div class="stat-val" id="walkDistKm">0.00 km</div><div class="stat-lbl">Jarak Kaki</div></div>
+      <div class="stat-box"><div class="stat-val" style="color:var(--orange);" id="walkKcal">0 kcal</div><div class="stat-lbl">Kalori</div></div>
+    </div>
+
+    <div class="card" style="border-color:var(--green);text-align:center;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+        <strong style="color:var(--green);">👟 Pedometer Real-Time (Online & Offline)</strong>
+        <span class="badge" id="walkClockNow">-</span>
+      </div>
+      <div style="font-size:34px;font-weight:900;color:#fff;margin:4px 0;" id="walkBigSteps">0 <span style="font-size:13px;color:var(--green);">Langkah</span></div>
+      <div style="font-size:11px;color:var(--muted);" id="walkMetaSub">
+        Panjang Langkah: 75 cm • Kecepatan Jalan: 0.0 km/j • Elevasi: - mdpl
+      </div>
+      <div style="display:flex;justify-content:center;gap:5px;flex-wrap:wrap;margin-top:8px;">
+        <button class="primary" onclick="configStride()">⚙️ Atur Langkah</button>
+        <button onclick="resetWalkSession()">🔄 Reset Sesi</button>
+        <button onclick="exportPedometerCsv()">📥 Export CSV</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <strong style="color:var(--cyan);">📅 Rekap Langkah: Jam, Tanggal, Bulan & Tahun</strong>
+        <span class="badge" id="walkAllTimeBadge">Total: 0</span>
+      </div>
+      <div class="flag-bar" style="margin-bottom:6px;">
+        <button class="flag-btn active" onclick="setWalkPeriod('hours', this)">🕒 Per Jam</button>
+        <button class="flag-btn" onclick="setWalkPeriod('days', this)">📆 Per Tanggal</button>
+        <button class="flag-btn" onclick="setWalkPeriod('months', this)">🗓️ Per Bulan</button>
+        <button class="flag-btn" onclick="setWalkPeriod('years', this)">📊 Per Tahun</button>
+      </div>
+      <div id="walkHistoryList" style="max-height:190px;overflow-y:auto;background:var(--card2);border-radius:8px;border:1px solid var(--border);">
+        <div style="padding:12px;text-align:center;color:var(--muted);">Belum ada riwayat langkah tercatat. Mulai berjalan dengan HP di saku/tangan.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== SUB-VIEW 2: MODE MOTOR & MOBIL ========== -->
+  <div id="pedo-view-road" style="display:none;">
+    <div class="card" style="border-color:var(--cyan);text-align:center;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <strong style="color:var(--cyan);">🏍️🚗 Speedometer & Elevasi Real-Time</strong>
+        <span class="badge" id="roadTripStatus" style="color:var(--green);">PERJALANAN AKTIF</span>
+      </div>
+
+      <canvas id="roadSpeedoCanvas" width="270" height="155" style="width:255px;height:146px;"></canvas>
+
+      <div style="display:flex;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:4px;">
+        <button class="primary" onclick="startNewTrip()">🚩 Mulai Trip Baru (Berangkat)</button>
+        <button onclick="markTripArrived()">🏁 Tiba di Tujuan</button>
+      </div>
+    </div>
+
+    <div class="stats-bar">
+      <div class="stat-box"><div class="stat-val" style="color:var(--green);" id="roadCurSpeed">0.0</div><div class="stat-lbl">Speed km/j</div></div>
+      <div class="stat-box"><div class="stat-val" style="color:var(--cyan);" id="roadAvgSpeed">0.0</div><div class="stat-lbl">Avg Speed</div></div>
+      <div class="stat-box"><div class="stat-val" style="color:var(--yellow);" id="roadCurAlt">-</div><div class="stat-lbl">Elevasi Kini</div></div>
+      <div class="stat-box"><div class="stat-val" style="color:var(--orange);" id="roadAvgAlt">-</div><div class="stat-lbl">Avg Elevasi</div></div>
+    </div>
+
+    <div class="card">
+      <strong style="color:#fff;">Detail Perjalanan Motor / Mobil (Berangkat ➔ Tujuan)</strong>
+      <div class="meta-grid" style="margin-top:7px;grid-template-columns:repeat(2,1fr);">
+        <span>Kecepatan Maks: <b id="roadMaxSpeed">0.0 km/j</b></span>
+        <span>Jarak Tempuh Trip: <b id="roadDistKm" style="color:var(--green);">0.00 km</b></span>
+        <span>Ketinggian Berangkat: <b id="roadStartAlt">-</b></span>
+        <span>Ketinggian Tujuan/Kini: <b id="roadEndAlt">-</b></span>
+        <span>Elevasi Tertinggi: <b id="roadMaxAlt">-</b></span>
+        <span>Elevasi Terendah: <b id="roadMinAlt">-</b></span>
+        <span>Total Tanjakan (+): <b id="roadGainAlt" style="color:var(--green);">0 m</b></span>
+        <span>Lama Perjalanan: <b id="roadDuration">00:00:00</b></span>
+        <span style="grid-column:span 2;">Koordinat Berangkat: <b id="roadStartCoord" style="font-size:10px;">-</b></span>
+        <span style="grid-column:span 2;">Koordinat Tujuan/Saat Ini: <b id="roadEndCoord" style="font-size:10px;">-</b></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== SUB-VIEW 3: MODE KERETA API & PESAWAT ========== -->
+  <div id="pedo-view-transit" style="display:none;">
+    <div class="stats-bar">
+      <div class="stat-box"><div class="stat-val" style="color:var(--green);" id="trSpeedKmh">0</div><div class="stat-lbl">km/j</div></div>
+      <div class="stat-box"><div class="stat-val" style="color:var(--cyan);" id="trAccelMs2">0.00</div><div class="stat-lbl">Percepatan m/s²</div></div>
+      <div class="stat-box"><div class="stat-val" style="color:var(--yellow);" id="trAvgSpeed">0</div><div class="stat-lbl">Avg km/j</div></div>
+      <div class="stat-box"><div class="stat-val" style="color:var(--orange);" id="trAltM">-</div><div class="stat-lbl">Ketinggian</div></div>
+    </div>
+
+    <div class="card" style="border-color:var(--purple);">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <strong style="color:var(--purple);">🚆✈️ Telemetri Kereta Api & Penerbangan</strong>
+        <span class="badge" id="trGforceBadge" style="color:var(--cyan);">1.00 G</span>
+      </div>
+
+      <div style="background:var(--card2);padding:8px;border-radius:8px;border:1px solid var(--border);margin-bottom:7px;text-align:center;">
+        <div style="font-size:10.5px;color:var(--muted);">LAMA PERJALANAN (BERANGKAT ➔ TUJUAN)</div>
+        <div style="font-size:26px;font-weight:900;color:#fff;letter-spacing:1px;margin:2px 0;" id="trDurationBig">00:00:00</div>
+        <div style="font-size:11px;color:var(--green);" id="trRouteDistSummary">Jarak Koordinat: 0.00 km • Kecepatan: 0 knot</div>
+      </div>
+
+      <div style="display:flex;justify-content:center;gap:5px;flex-wrap:wrap;margin-bottom:8px;">
+        <button class="primary" onclick="startNewTrip()">🛫 Kunci Berangkat</button>
+        <button onclick="setCustomDestination()">📍 Set Koordinat Tujuan</button>
+        <button onclick="markTripArrived()">🛬 Tiba</button>
+      </div>
+
+      <div class="meta-grid" style="grid-template-columns:repeat(2,1fr);">
+        <span>Kecepatan (Knot): <b id="trSpeedKnots">0.0 kt</b></span>
+        <span>Percepatan Puncak: <b id="trMaxAccel">0.00 m/s²</b></span>
+        <span>Kecepatan Rata-Rata: <b id="trAvgBoth">0 km/j (0 kt)</b></span>
+        <span>Kecepatan Maksimum: <b id="trMaxSpeed">0 km/j</b></span>
+        <span>Ketinggian (mdpl): <b id="trAltMdpl" style="color:var(--green);">-</b></span>
+        <span>Altitude Aviasi (ft): <b id="trAltFeet" style="color:var(--cyan);">-</b></span>
+        <span>Laju Naik/Turun: <b id="trVspeed">0 ft/min</b></span>
+        <span>Tekanan Kabin/Baro: <b id="trBaroHpa">-</b></span>
+        <span>Jarak Garis Lurus: <b id="trDirectKm">0.00 km</b></span>
+        <span>Jarak Lintasan Aktual: <b id="trTrackKm">0.00 km</b></span>
+        <span style="grid-column:span 2;">Koordinat Berangkat: <b id="trStartCoord" style="font-size:10px;">-</b></span>
+        <span style="grid-column:span 2;">Koordinat Tujuan / Aktual: <b id="trEndCoord" style="font-size:10px;">-</b></span>
+      </div>
+
+      <div style="margin-top:8px;text-align:right;">
+        <button class="primary" onclick="exportTripCsv()" style="font-size:11px;">📥 Export Log Perjalanan CSV</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Bottom Navigation (6 Tabs) -->
 <div class="tab-bar">
   <button class="tab-btn active" onclick="switchTab('wifi', this)"><span class="ico">📶</span>Wi-Fi</button>
   <button class="tab-btn" onclick="switchTab('gnss', this)"><span class="ico">🛰️</span>GNSS</button>
   <button class="tab-btn" onclick="switchTab('starlink', this)"><span class="ico">🚀</span>Starlink</button>
   <button class="tab-btn" onclick="switchTab('level', this)"><span class="ico">📐</span>Waterpas</button>
-  <button class="tab-btn" onclick="switchTab('cell', this)"><span class="ico">🗼</span>BTS Tower</button>
+  <button class="tab-btn" onclick="switchTab('cell', this)"><span class="ico">🗼</span>BTS</button>
+  <button class="tab-btn" onclick="switchTab('pedo', this)"><span class="ico">🏃</span>Pedometer</button>
 </div>
 
 <script>
@@ -405,6 +567,37 @@ let btsPinnedGps = null;
 let activePrimaryCid = "";
 let savedBtsBearings = {};
 
+// State Pedometer & Telemetri Multi-Moda
+let pedoMode = "walk"; // walk | road | transit
+let walkPeriod = "hours"; // hours | days | months | years
+let strideCm = 75;
+let liveSessionSteps = 0;
+let liveLinAccel = 0;
+let liveGForce = 1.0;
+
+let tripState = {
+  active: true,
+  startTimeMs: Date.now(),
+  endTimeMs: null,
+  startCoord: null, // { lat, lon }
+  lastCoord: null,
+  customDestCoord: null,
+  trackDistKm: 0,
+  speedSumKmh: 0,
+  speedSamples: 0,
+  maxSpeedKmh: 0,
+  altSumM: 0,
+  altSamples: 0,
+  startAltM: null,
+  minAltM: null,
+  maxAltM: null,
+  elevGainM: 0,
+  prevAltM: null,
+  prevAltTimeMs: null,
+  verticalSpeedMs: 0,
+  maxAccelMs2: 0
+};
+
 window.addEventListener("DOMContentLoaded", () => {
   try {
     if (window.AndroidBridge && window.AndroidBridge.loadVault) {
@@ -413,9 +606,14 @@ window.addEventListener("DOMContentLoaded", () => {
       wifiVault = JSON.parse(localStorage.getItem("wifi_vault_v1") || "[]");
     }
     savedBtsBearings = JSON.parse(localStorage.getItem("bts_bearings_v1") || "{}");
+    const savedStride = parseInt(localStorage.getItem("pedo_stride_cm") || "75", 10);
+    if (savedStride >= 30 && savedStride <= 150) strideCm = savedStride;
   } catch (e) { wifiVault = []; savedBtsBearings = {}; }
   renderVault();
   drawBtsCompass();
+  drawRoadSpeedometer(0, 0);
+  renderWalkHistory();
+  setInterval(updateTripClockTick, 1000);
 });
 
 function persistVault() {
@@ -439,11 +637,15 @@ function switchTab(tabId, btn) {
     if (tabId === "starlink") renderStarlink();
     if (tabId === "level") renderElevation();
     if (tabId === "cell") renderCell();
+    if (tabId === "pedo") renderPedometer();
   }
 }
 
 window.onTelemetryData = function(data) {
   telemetry = data;
+  updateFusionStatusBar();
+  updateTripTelemetryFromData();
+
   if (data.wifi && data.wifi.connectedBssid && data.wifi.connectedBssid !== "02:00:00:00:00:00") {
     const bssid = data.wifi.connectedBssid;
     const ssid = data.wifi.connectedSsid || "[Hidden SSID]";
@@ -465,7 +667,26 @@ window.onTelemetryData = function(data) {
   renderStarlink();
   renderElevation();
   renderCell();
+  renderPedometer();
 };
+
+function updateFusionStatusBar() {
+  if (!telemetry) return;
+  const net = telemetry.net || { online: false, netType: "OFFLINE" };
+  const gnssFix = (telemetry.gnss && telemetry.gnss.inFix) ? telemetry.gnss.inFix : 0;
+  const hasBaro = telemetry.loc && telemetry.loc.baroAlt !== null;
+  const badge = document.getElementById("fusionNetBadge");
+  const sBadge = document.getElementById("fusionSensorBadge");
+
+  if (net.online) {
+    badge.innerHTML = `🌐 HYBRID ONLINE (${esc(net.netType)}) + SENSOR`;
+    badge.style.color = "var(--green)";
+  } else {
+    badge.innerHTML = `📡 FULL OFFLINE SENSOR FUSION`;
+    badge.style.color = "var(--cyan)";
+  }
+  sBadge.textContent = `GNSS(${gnssFix}) • ${hasBaro ? 'Baro • ' : ''}Step • Accel • Compass`;
+}
 
 // ==================== MODUL 1: WI-FI RADAR, SPEKTRUM KANAL, PING & VAULT ====================
 function detectVendor(bssid) {
@@ -533,7 +754,6 @@ function drawWifiSpectrum() {
   const allNets = (telemetry && telemetry.wifi && telemetry.wifi.networks) ? telemetry.wifi.networks : [];
   const padL = 16, padR = 16, baseY = h - 18, topY = 14;
 
-  // Garis baseline & grid dBm
   ctx.strokeStyle = "#1e2a38";
   ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(padL, baseY); ctx.lineTo(w - padR, baseY); ctx.stroke();
@@ -543,7 +763,6 @@ function drawWifiSpectrum() {
 
   if (spectrumBand === "2.4") {
     const nets24 = allNets.filter(n => n.freq >= 2400 && n.freq <= 2500);
-    // Label Kanal 1..13
     ctx.font = "9px sans-serif";
     ctx.textAlign = "center";
     for (let ch = 1; ch <= 13; ch++) {
@@ -553,12 +772,11 @@ function drawWifiSpectrum() {
       ctx.fillText(ch, x, h - 5);
     }
 
-    // Hitung kepadatan kanal 1, 6, 11
     const loadScore = { 1: 0, 6: 0, 11: 0 };
     nets24.forEach((n, idx) => {
       const ch = freqToChannel(n.freq);
       if (typeof ch !== "number") return;
-      const halfSpan = (n.width === 1) ? 4 : 2; // 40MHz = +-4 ch, 20MHz = +-2 ch
+      const halfSpan = (n.width === 1) ? 4 : 2;
       const normH = Math.max(0.15, Math.min(1.0, (n.rssi + 100) / 65));
       const peakY = baseY - normH * (baseY - topY);
       const cx = padL + ((ch - 1) / 12) * (w - padL - padR);
@@ -693,7 +911,7 @@ window.onNetworkDiagResult = function(res) {
     inetEl.textContent = "Offline";
     inetEl.style.color = "var(--red)";
     jitEl.textContent = "-";
-    sumEl.innerHTML = `<span style="color:var(--red);">Tidak ada akses internet</span> (hanya terhubung lokal ke gateway ${res.gwIp}).`;
+    sumEl.innerHTML = `<span style="color:var(--red);">Tidak ada akses internet</span> (mode offline lokal ke gateway ${res.gwIp}).`;
   }
 };
 
@@ -920,7 +1138,7 @@ const GNSS_META = {
 
 function setGnssFilter(code, btn) {
   gnssFilter = code;
-  document.querySelectorAll(".flag-btn").forEach(b => b.classList.remove("active"));
+  document.querySelectorAll("#gnssFilterBar .flag-btn").forEach(b => b.classList.remove("active"));
   btn.classList.add("active");
   renderGnss();
 }
@@ -1082,8 +1300,12 @@ function renderStarlink() {
 }
 
 // ==================== MODUL 4: ELEVASI, ROLL, PITCH & WATERPAS ====================
-window.onSensorTick = function(roll, pitch, yaw) {
+window.onSensorTick = function(roll, pitch, yaw, linAccel, gForce, steps) {
   curRoll = roll; curPitch = pitch; curYaw = yaw;
+  if (typeof linAccel === "number") liveLinAccel = linAccel;
+  if (typeof gForce === "number") liveGForce = gForce;
+  if (typeof steps === "number") liveSessionSteps = steps;
+
   const r = roll - zeroRoll;
   const p = pitch - zeroPitch;
   document.getElementById("lvlRoll").textContent = r.toFixed(1) + "°";
@@ -1098,6 +1320,7 @@ window.onSensorTick = function(roll, pitch, yaw) {
   drawLevelBubble(r, p, isFlat);
   recordBtsCompassSample();
   drawBtsCompass();
+  updatePedometerLiveSensors();
 };
 
 function calibrateZero() { zeroRoll = curRoll; zeroPitch = curPitch; }
@@ -1124,6 +1347,21 @@ function drawLevelBubble(roll, pitch, isFlat) {
   ctx.fillStyle = isFlat ? "#00e676" : "#00b0ff";
   ctx.beginPath(); ctx.arc(bx, by, 14, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke();
+}
+
+function getFusedAltitudeMeters() {
+  if (!telemetry || !telemetry.loc) return null;
+  const l = telemetry.loc;
+  if (l.hasGps && l.gpsAlt !== 0) {
+    return l.gpsAlt - 28.0; // Koreksi geoid Indonesia (mdpl)
+  }
+  if (l.hasAgps && l.agpsAlt !== 0) {
+    return l.agpsAlt - 28.0;
+  }
+  if (l.baroAlt !== null && !isNaN(l.baroAlt)) {
+    return l.baroAlt;
+  }
+  return null;
 }
 
 function renderElevation() {
@@ -1298,8 +1536,7 @@ function updateGpsToTowerVector() {
   const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
   btsTargetBearing = Math.round(((Math.atan2(y, x) * 180 / Math.PI) + 360) % 360);
 
-  const a = Math.sin((lat2 - lat1) / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
-  const gpsDist = Math.round(6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+  const gpsDist = Math.round(haversineKm(telemetry.loc.lat, telemetry.loc.lon, btsPinnedGps.lat, btsPinnedGps.lon) * 1000);
   if (gpsDist > 0) btsTargetDistMeters = gpsDist;
 }
 
@@ -1517,6 +1754,380 @@ function renderCell() {
         <div style="font-size:10.5px;color:var(--muted);margin-top:5px;">${traffic.desc}</div>
       </div>`;
   }).join("");
+}
+
+// ==================== MODUL 6: PEDOMETER & TELEMETRI MULTI-MODA ====================
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const R = 6371.0;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function selectPedoMode(mode) {
+  pedoMode = mode;
+  document.getElementById("btnModeWalk").classList.toggle("active", mode === "walk");
+  document.getElementById("btnModeRoad").classList.toggle("active", mode === "road");
+  document.getElementById("btnModeTransit").classList.toggle("active", mode === "transit");
+
+  document.getElementById("pedo-view-walk").style.display = (mode === "walk") ? "block" : "none";
+  document.getElementById("pedo-view-road").style.display = (mode === "road") ? "block" : "none";
+  document.getElementById("pedo-view-transit").style.display = (mode === "transit") ? "block" : "none";
+  renderPedometer();
+}
+
+function setWalkPeriod(period, btn) {
+  walkPeriod = period;
+  document.querySelectorAll("#pedo-view-walk .flag-btn").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  renderWalkHistory();
+}
+
+function configStride() {
+  const val = prompt("Masukkan panjang langkah rata-rata Anda (dalam cm, contoh: 75):", String(strideCm));
+  if (!val) return;
+  const parsed = parseInt(val, 10);
+  if (parsed >= 30 && parsed <= 150) {
+    strideCm = parsed;
+    try { localStorage.setItem("pedo_stride_cm", String(strideCm)); } catch (e) {}
+    renderPedometer();
+  }
+}
+
+function resetWalkSession() {
+  if (confirm("Reset hitungan Step Sesi berjalan ke 0? (Riwayat per Jam/Tanggal/Bulan/Tahun tetap tersimpan)")) {
+    liveSessionSteps = 0;
+    if (window.AndroidBridge && window.AndroidBridge.resetPedometerSession) {
+      window.AndroidBridge.resetPedometerSession();
+    }
+    renderPedometer();
+  }
+}
+
+function startNewTrip() {
+  const loc = telemetry && telemetry.loc;
+  const alt = getFusedAltitudeMeters();
+  const curCoord = (loc && loc.hasGps) ? { lat: loc.lat, lon: loc.lon } : ((loc && loc.hasAgps) ? { lat: loc.agpsLat, lon: loc.agpsLon } : null);
+
+  tripState = {
+    active: true,
+    startTimeMs: Date.now(),
+    endTimeMs: null,
+    startCoord: curCoord,
+    lastCoord: curCoord,
+    customDestCoord: null,
+    trackDistKm: 0,
+    speedSumKmh: 0,
+    speedSamples: 0,
+    maxSpeedKmh: 0,
+    altSumM: alt !== null ? alt : 0,
+    altSamples: alt !== null ? 1 : 0,
+    startAltM: alt,
+    minAltM: alt,
+    maxAltM: alt,
+    elevGainM: 0,
+    prevAltM: alt,
+    prevAltTimeMs: Date.now(),
+    verticalSpeedMs: 0,
+    maxAccelMs2: 0
+  };
+  document.getElementById("roadTripStatus").textContent = "PERJALANAN AKTIF";
+  document.getElementById("roadTripStatus").style.color = "var(--green)";
+  renderPedometer();
+}
+
+function markTripArrived() {
+  tripState.active = false;
+  tripState.endTimeMs = Date.now();
+  document.getElementById("roadTripStatus").textContent = "TIBA DI TUJUAN";
+  document.getElementById("roadTripStatus").style.color = "var(--yellow)";
+  renderPedometer();
+}
+
+function setCustomDestination() {
+  const defVal = tripState.lastCoord ? `${tripState.lastCoord.lat}, ${tripState.lastCoord.lon}` : "-7.257472, 112.752088";
+  const inp = prompt("Masukkan koordinat tujuan (Latitude, Longitude):", defVal);
+  if (!inp) return;
+  const parts = inp.split(",");
+  if (parts.length === 2 && !isNaN(parseFloat(parts[0])) && !isNaN(parseFloat(parts[1]))) {
+    tripState.customDestCoord = { lat: parseFloat(parts[0].trim()), lon: parseFloat(parts[1].trim()) };
+    renderPedometer();
+  }
+}
+
+function updateTripTelemetryFromData() {
+  if (!telemetry || !telemetry.loc || !tripState.active) return;
+  const l = telemetry.loc;
+  const nowMs = Date.now();
+  const curCoord = l.hasGps ? { lat: l.lat, lon: l.lon } : (l.hasAgps ? { lat: l.agpsLat, lon: l.agpsLon } : null);
+
+  if (curCoord) {
+    if (!tripState.startCoord) tripState.startCoord = curCoord;
+    if (tripState.lastCoord) {
+      const segKm = haversineKm(tripState.lastCoord.lat, tripState.lastCoord.lon, curCoord.lat, curCoord.lon);
+      // Filter noise GPS diam (< 2m) dan loncatan error (> 5km/detik)
+      if (segKm >= 0.002 && segKm <= 3.0) {
+        tripState.trackDistKm += segKm;
+      }
+    }
+    tripState.lastCoord = curCoord;
+  }
+
+  const spdKmh = l.hasGps ? l.speedKmh : 0;
+  if (spdKmh >= 0) {
+    tripState.speedSumKmh += spdKmh;
+    tripState.speedSamples++;
+    if (spdKmh > tripState.maxSpeedKmh) tripState.maxSpeedKmh = spdKmh;
+  }
+
+  const alt = getFusedAltitudeMeters();
+  if (alt !== null) {
+    if (tripState.startAltM === null) tripState.startAltM = alt;
+    tripState.altSumM += alt;
+    tripState.altSamples++;
+    if (tripState.minAltM === null || alt < tripState.minAltM) tripState.minAltM = alt;
+    if (tripState.maxAltM === null || alt > tripState.maxAltM) tripState.maxAltM = alt;
+
+    if (tripState.prevAltM !== null && tripState.prevAltTimeMs !== null) {
+      const dAlt = alt - tripState.prevAltM;
+      const dtSec = Math.max(0.5, (nowMs - tripState.prevAltTimeMs) / 1000.0);
+      if (dAlt > 0.4) tripState.elevGainM += dAlt;
+      tripState.verticalSpeedMs = dAlt / dtSec;
+    }
+    tripState.prevAltM = alt;
+    tripState.prevAltTimeMs = nowMs;
+  }
+}
+
+function updatePedometerLiveSensors() {
+  if (liveLinAccel > tripState.maxAccelMs2) tripState.maxAccelMs2 = liveLinAccel;
+  if (document.getElementById("page-pedo").classList.contains("active")) {
+    if (pedoMode === "walk") {
+      document.getElementById("walkStepsNow").textContent = liveSessionSteps.toLocaleString("id-ID");
+      document.getElementById("walkBigSteps").innerHTML = `${liveSessionSteps.toLocaleString("id-ID")} <span style="font-size:13px;color:var(--green);">Langkah</span>`;
+    } else if (pedoMode === "transit") {
+      document.getElementById("trAccelMs2").textContent = liveLinAccel.toFixed(2);
+      document.getElementById("trGforceBadge").textContent = `${liveGForce.toFixed(2)} G`;
+      document.getElementById("trMaxAccel").textContent = `${tripState.maxAccelMs2.toFixed(2)} m/s²`;
+    }
+  }
+}
+
+function formatDuration(ms) {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+function updateTripClockTick() {
+  const now = new Date();
+  const clockEl = document.getElementById("walkClockNow");
+  if (clockEl) {
+    clockEl.textContent = now.toLocaleString("id-ID", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  }
+  const elapsedMs = (tripState.active ? Date.now() : (tripState.endTimeMs || Date.now())) - tripState.startTimeMs;
+  const durStr = formatDuration(elapsedMs);
+  const rDur = document.getElementById("roadDuration");
+  const tDur = document.getElementById("trDurationBig");
+  if (rDur) rDur.textContent = durStr;
+  if (tDur) tDur.textContent = durStr;
+}
+
+function renderWalkHistory() {
+  let hist = { hours: {}, days: {}, months: {}, years: {}, totalAllTime: 0 };
+  try {
+    if (window.AndroidBridge && window.AndroidBridge.getPedometerHistory) {
+      hist = JSON.parse(window.AndroidBridge.getPedometerHistory());
+    }
+  } catch (e) {}
+
+  const now = new Date();
+  const pad = n => String(n).padStart(2, "0");
+  const todayKey = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const todaySteps = (hist.days && hist.days[todayKey]) ? hist.days[todayKey] : liveSessionSteps;
+
+  document.getElementById("walkStepsToday").textContent = todaySteps.toLocaleString("id-ID");
+  document.getElementById("walkAllTimeBadge").textContent = `Total: ${(hist.totalAllTime || 0).toLocaleString("id-ID")} step`;
+
+  const bucketObj = hist[walkPeriod] || {};
+  const keys = Object.keys(bucketObj).sort().reverse();
+  const listEl = document.getElementById("walkHistoryList");
+
+  if (keys.length === 0) {
+    listEl.innerHTML = `<div style="padding:12px;text-align:center;color:var(--muted);">Belum ada riwayat langkah pada kategori ini.</div>`;
+    return;
+  }
+
+  listEl.innerHTML = keys.slice(0, 30).map(k => {
+    const steps = bucketObj[k] || 0;
+    const km = ((steps * strideCm) / 100000).toFixed(2);
+    const kcal = Math.round(steps * 0.042);
+    return `
+      <div class="hist-row">
+        <div>
+          <b style="color:#fff;">${esc(k)}</b>
+          <div style="font-size:10px;color:var(--muted);">${km} km • ~${kcal} kcal</div>
+        </div>
+        <strong style="color:var(--green);font-size:13px;">${steps.toLocaleString("id-ID")} step</strong>
+      </div>`;
+  }).join("");
+}
+
+function drawRoadSpeedometer(curKmh, avgKmh) {
+  const c = document.getElementById("roadSpeedoCanvas");
+  if (!c) return;
+  const ctx = c.getContext("2d");
+  const w = c.width, h = c.height, cx = w / 2, cy = h - 22, R = 105;
+  ctx.clearRect(0, 0, w, h);
+
+  const maxScale = 180;
+  // Busur latar
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, Math.PI, 2 * Math.PI);
+  ctx.lineWidth = 14;
+  ctx.strokeStyle = "#1a2634";
+  ctx.stroke();
+
+  // Busur kecepatan aktif
+  const ratio = Math.max(0, Math.min(1, curKmh / maxScale));
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, Math.PI, Math.PI + ratio * Math.PI);
+  ctx.lineWidth = 14;
+  ctx.strokeStyle = curKmh > 100 ? "#ff9100" : (curKmh > 60 ? "#00b0ff" : "#00e676");
+  ctx.stroke();
+
+  // Skala angka 0..180
+  ctx.font = "bold 9.5px sans-serif";
+  ctx.fillStyle = "#8b9bb0";
+  ctx.textAlign = "center";
+  for (let s = 0; s <= maxScale; s += 30) {
+    const ang = Math.PI + (s / maxScale) * Math.PI;
+    const tx = cx + Math.cos(ang) * (R - 22);
+    const ty = cy + Math.sin(ang) * (R - 22);
+    ctx.fillText(String(s), tx, ty);
+  }
+
+  // Penanda Average Speed (titik kuning)
+  const avgRatio = Math.max(0, Math.min(1, avgKmh / maxScale));
+  const avgAng = Math.PI + avgRatio * Math.PI;
+  ctx.fillStyle = "#ffea00";
+  ctx.beginPath();
+  ctx.arc(cx + Math.cos(avgAng) * R, cy + Math.sin(avgAng) * R, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Jarum Speedometer
+  const needleAng = Math.PI + ratio * Math.PI;
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + Math.cos(needleAng) * (R - 14), cy + Math.sin(needleAng) * (R - 14));
+  ctx.stroke();
+
+  ctx.fillStyle = "#00b0ff";
+  ctx.beginPath(); ctx.arc(cx, cy, 7, 0, Math.PI * 2); ctx.fill();
+
+  // Teks kecepatan utama
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "900 24px sans-serif";
+  ctx.fillText(curKmh.toFixed(1), cx, cy - 34);
+  ctx.fillStyle = "#8b9bb0";
+  ctx.font = "bold 10px sans-serif";
+  ctx.fillText("KM/JAM (AVG: " + avgKmh.toFixed(1) + ")", cx, cy - 18);
+}
+
+function renderPedometer() {
+  const l = (telemetry && telemetry.loc) ? telemetry.loc : { hasGps: false, speedKmh: 0, baroHpa: -1 };
+  const curKmh = l.hasGps ? l.speedKmh : 0;
+  const avgKmh = tripState.speedSamples > 0 ? (tripState.speedSumKmh / tripState.speedSamples) : 0;
+  const curAlt = getFusedAltitudeMeters();
+  const avgAlt = tripState.altSamples > 0 ? (tripState.altSumM / tripState.altSamples) : curAlt;
+
+  // 1. Update View Kaki
+  const walkKm = (liveSessionSteps * strideCm) / 100000;
+  const walkKcal = Math.round(liveSessionSteps * 0.042);
+  document.getElementById("walkStepsNow").textContent = liveSessionSteps.toLocaleString("id-ID");
+  document.getElementById("walkDistKm").textContent = walkKm.toFixed(2) + " km";
+  document.getElementById("walkKcal").textContent = walkKcal + " kcal";
+  document.getElementById("walkMetaSub").textContent = `Langkah: ${strideCm} cm • Speed: ${curKmh.toFixed(1)} km/j • Elevasi: ${curAlt !== null ? curAlt.toFixed(1) + ' mdpl' : '-'}`;
+  renderWalkHistory();
+
+  // 2. Update View Motor & Mobil
+  document.getElementById("roadCurSpeed").textContent = curKmh.toFixed(1);
+  document.getElementById("roadAvgSpeed").textContent = avgKmh.toFixed(1);
+  document.getElementById("roadCurAlt").textContent = curAlt !== null ? curAlt.toFixed(0) + " m" : "-";
+  document.getElementById("roadAvgAlt").textContent = avgAlt !== null ? avgAlt.toFixed(0) + " m" : "-";
+  document.getElementById("roadMaxSpeed").textContent = tripState.maxSpeedKmh.toFixed(1) + " km/j";
+  document.getElementById("roadDistKm").textContent = tripState.trackDistKm.toFixed(2) + " km";
+  document.getElementById("roadStartAlt").textContent = tripState.startAltM !== null ? tripState.startAltM.toFixed(1) + " mdpl" : "-";
+  document.getElementById("roadEndAlt").textContent = curAlt !== null ? curAlt.toFixed(1) + " mdpl" : "-";
+  document.getElementById("roadMaxAlt").textContent = tripState.maxAltM !== null ? tripState.maxAltM.toFixed(1) + " mdpl" : "-";
+  document.getElementById("roadMinAlt").textContent = tripState.minAltM !== null ? tripState.minAltM.toFixed(1) + " mdpl" : "-";
+  document.getElementById("roadGainAlt").textContent = "+" + Math.round(tripState.elevGainM) + " m";
+  document.getElementById("roadStartCoord").textContent = tripState.startCoord ? `${tripState.startCoord.lat}, ${tripState.startCoord.lon}` : "Menunggu GPS...";
+  document.getElementById("roadEndCoord").textContent = tripState.lastCoord ? `${tripState.lastCoord.lat}, ${tripState.lastCoord.lon}` : "Menunggu GPS...";
+  if (pedoMode === "road") drawRoadSpeedometer(curKmh, avgKmh);
+
+  // 3. Update View Kereta Api & Pesawat
+  const curKnots = curKmh * 0.539957;
+  const avgKnots = avgKmh * 0.539957;
+  const altFeet = curAlt !== null ? Math.round(curAlt * 3.28084) : null;
+  const vSpeedFpm = Math.round(tripState.verticalSpeedMs * 196.85);
+  const destCoord = tripState.customDestCoord || tripState.lastCoord;
+  const directKm = (tripState.startCoord && destCoord)
+    ? haversineKm(tripState.startCoord.lat, tripState.startCoord.lon, destCoord.lat, destCoord.lon)
+    : 0;
+
+  document.getElementById("trSpeedKmh").textContent = Math.round(curKmh);
+  document.getElementById("trAccelMs2").textContent = liveLinAccel.toFixed(2);
+  document.getElementById("trAvgSpeed").textContent = Math.round(avgKmh);
+  document.getElementById("trAltM").textContent = curAlt !== null ? Math.round(curAlt) + " m" : "-";
+  document.getElementById("trGforceBadge").textContent = `${liveGForce.toFixed(2)} G`;
+  document.getElementById("trRouteDistSummary").textContent = `Jarak Koordinat: ${directKm.toFixed(2)} km • Speed: ${curKnots.toFixed(1)} knot`;
+  document.getElementById("trSpeedKnots").textContent = `${curKnots.toFixed(1)} kt`;
+  document.getElementById("trMaxAccel").textContent = `${tripState.maxAccelMs2.toFixed(2)} m/s²`;
+  document.getElementById("trAvgBoth").textContent = `${avgKmh.toFixed(1)} km/j (${avgKnots.toFixed(1)} kt)`;
+  document.getElementById("trMaxSpeed").textContent = `${tripState.maxSpeedKmh.toFixed(1)} km/j`;
+  document.getElementById("trAltMdpl").textContent = curAlt !== null ? `${curAlt.toFixed(1)} mdpl` : "-";
+  document.getElementById("trAltFeet").textContent = altFeet !== null ? `${altFeet.toLocaleString("id-ID")} ft` : "-";
+  document.getElementById("trVspeed").textContent = `${vSpeedFpm >= 0 ? '+' : ''}${vSpeedFpm} ft/min`;
+  document.getElementById("trBaroHpa").textContent = (l.baroHpa > 0) ? `${l.baroHpa} hPa` : "Sensor GPS/A-GPS";
+  document.getElementById("trDirectKm").textContent = `${directKm.toFixed(2)} km`;
+  document.getElementById("trTrackKm").textContent = `${tripState.trackDistKm.toFixed(2)} km`;
+  document.getElementById("trStartCoord").textContent = tripState.startCoord ? `${tripState.startCoord.lat}, ${tripState.startCoord.lon}` : "Menunggu kunci koordinat...";
+  document.getElementById("trEndCoord").textContent = destCoord ? `${destCoord.lat}, ${destCoord.lon}` : "Menunggu koordinat...";
+}
+
+function exportPedometerCsv() {
+  let hist = { hours: {}, days: {}, months: {}, years: {}, totalAllTime: 0 };
+  try {
+    if (window.AndroidBridge && window.AndroidBridge.getPedometerHistory) {
+      hist = JSON.parse(window.AndroidBridge.getPedometerHistory());
+    }
+  } catch (e) {}
+  let csv = "Kategori,Waktu,Jumlah_Step,Estimasi_Jarak_km,Kalori_kcal\n";
+  ["hours", "days", "months", "years"].forEach(cat => {
+    const obj = hist[cat] || {};
+    Object.keys(obj).sort().forEach(k => {
+      const st = obj[k];
+      csv += `"${cat}","${k}",${st},${((st * strideCm) / 100000).toFixed(3)},${Math.round(st * 0.042)}\n`;
+    });
+  });
+  if (window.AndroidBridge) window.AndroidBridge.saveFileToDownloads("grandy_pedometer_steps", csv, "text/csv");
+}
+
+function exportTripCsv() {
+  const avgKmh = tripState.speedSamples > 0 ? (tripState.speedSumKmh / tripState.speedSamples).toFixed(1) : "0";
+  const avgAlt = tripState.altSamples > 0 ? (tripState.altSumM / tripState.altSamples).toFixed(1) : "0";
+  const dur = formatDuration((tripState.active ? Date.now() : (tripState.endTimeMs || Date.now())) - tripState.startTimeMs);
+  const sCoord = tripState.startCoord ? `${tripState.startCoord.lat},${tripState.startCoord.lon}` : "-";
+  const eCoord = tripState.lastCoord ? `${tripState.lastCoord.lat},${tripState.lastCoord.lon}` : "-";
+  let csv = "Mode,Durasi,Jarak_Track_km,Avg_Speed_kmh,Max_Speed_kmh,Max_Accel_ms2,Start_Alt_m,Avg_Alt_m,Max_Alt_m,Koordinat_Berangkat,Koordinat_Tujuan\n";
+  csv += `"${pedoMode}","${dur}",${tripState.trackDistKm.toFixed(2)},${avgKmh},${tripState.maxSpeedKmh.toFixed(1)},${tripState.maxAccelMs2.toFixed(2)},${tripState.startAltM || 0},${avgAlt},${tripState.maxAltM || 0},"${sCoord}","${eCoord}"\n`;
+  if (window.AndroidBridge) window.AndroidBridge.saveFileToDownloads("grandy_trip_telemetry", csv, "text/csv");
 }
 
 function manualRefresh() { if (window.AndroidBridge) window.AndroidBridge.forceRefresh(); }
