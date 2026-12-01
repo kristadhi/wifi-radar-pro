@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>WiFi Radar Pro v1.2 Alpha</title>
+<title>GRANDY WiFi Radar Pro v1.2 Alpha</title>
 <style>
   :root {
     --bg: #0a0e13;
@@ -22,8 +22,8 @@
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   body { background: var(--bg); color: var(--text); padding: 8px 8px 66px 8px; font-size: 12.5px; }
   .header { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; }
-  .title { font-weight: 800; font-size: 14px; color: var(--cyan); display: flex; align-items: center; gap: 6px; }
-  .ver-tag { font-size: 10px; background: #162638; color: var(--green); padding: 2px 6px; border-radius: 4px; border: 1px solid #1f4d3a; }
+  .title { font-weight: 800; font-size: 13px; color: var(--cyan); display: flex; align-items: center; gap: 5px; }
+  .ver-tag { font-size: 9.5px; background: #162638; color: var(--green); padding: 2px 5px; border-radius: 4px; border: 1px solid #1f4d3a; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse 1.2s infinite; }
   @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
 
@@ -79,7 +79,7 @@
 <body>
 
 <div class="header">
-  <div class="title" style="font-size:13px;"><div class="dot" id="scanDot"></div> GRANDY WiFi Radar Pro <span class="ver-tag">V1.2 ALPHA</span></div>
+  <div class="title"><div class="dot" id="scanDot"></div> GRANDY WiFi Radar Pro <span class="ver-tag">V1.2 ALPHA</span></div>
   <div style="display:flex;gap:5px;">
     <button onclick="manualRefresh()">Scan</button>
     <button id="btnAuto" class="active" onclick="toggleAuto()">Live: ON</button>
@@ -110,7 +110,6 @@
     <button class="primary" onclick="toggleVaultPanel()">🔑 Brankas Sandi (<span id="vaultCount">0</span>)</button>
   </div>
 
-  <!-- Brankas Sandi Wi-Fi -->
   <div class="card" id="vaultPanel" style="display:none;border-color:var(--yellow);">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
       <strong style="color:var(--yellow);">🔑 Brankas Sandi & Riwayat Koneksi Wi-Fi</strong>
@@ -127,7 +126,6 @@
     <div id="vaultList">Belum ada riwayat router tersimpan.</div>
   </div>
 
-  <!-- Radar Target Focus -->
   <div class="radar-box" id="radarBox">
     <div style="display:flex;justify-content:space-between;align-items:center;">
       <strong id="targetTitle" style="color:var(--cyan);">Target Router</strong>
@@ -285,17 +283,37 @@
   </div>
 </div>
 
-<!-- ==================== TAB 5: BTS TOWER DISTANCE & TRAFFIC LOAD ==================== -->
+<!-- ==================== TAB 5: BTS TOWER COMPASS, DISTANCE & TRAFFIC ==================== -->
 <div id="page-cell" class="page">
   <div class="stats-bar">
     <div class="stat-box"><div class="stat-val" id="cellGen">-</div><div class="stat-lbl">Jaringan</div></div>
-    <div class="stat-box"><div class="stat-val" style="color:var(--cyan);" id="cellDist">-</div><div class="stat-lbl">Jarak BTS</div></div>
+    <div class="stat-box"><div class="stat-val" style="color:var(--green);" id="cellDist">-</div><div class="stat-lbl">Jarak BTS</div></div>
+    <div class="stat-box"><div class="stat-val" style="color:var(--cyan);" id="cellBearingTxt">-</div><div class="stat-lbl">Arah BTS</div></div>
     <div class="stat-box"><div class="stat-val" id="cellRsrp">-</div><div class="stat-lbl">RSRP/dBm</div></div>
-    <div class="stat-box"><div class="stat-val" id="cellCount">0</div><div class="stat-lbl">Sel Aktif</div></div>
   </div>
 
-  <div class="info-banner">
-    <b>Analisis Kepadatan Trafik BTS:</b> Dihitung dari perbandingan <b>Daya Sinyal (RSRP)</b> terhadap <b>Kualitas Kanal & Interferensi (RSRQ / SINR)</b>. Sinyal kuat namun RSRQ/SINR rendah menandakan sektor tower sedang padat pengguna.
+  <!-- RADAR KOMPAS PENUNJUK ARAH BTS REAL-TIME -->
+  <div class="card" style="border-color:var(--cyan);text-align:center;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+      <strong style="color:var(--cyan);">🧭 Kompas Radar Arah Tower BTS</strong>
+      <span class="badge" id="btsLockModeBadge" style="color:var(--green);">AUTO-SWEEP 360°</span>
+    </div>
+
+    <div style="font-size:12px;font-weight:700;color:#fff;margin-bottom:2px;" id="btsTurnGuide">
+      Putar badan 360° perlahan untuk mengunci arah sinyal BTS terkuat
+    </div>
+
+    <canvas id="btsCompassCanvas" width="260" height="260" style="width:240px;height:240px;border-radius:50%;"></canvas>
+
+    <div style="display:flex;justify-content:center;gap:5px;flex-wrap:wrap;margin-top:6px;">
+      <button id="btnBtsSweep" class="active" onclick="startBtsSweep()">🔄 Pindai 360°</button>
+      <button class="primary" onclick="aimBtsFront()">🎯 Bidik Depan</button>
+      <button onclick="pinBtsGps()">📍 Kunci GPS BTS</button>
+    </div>
+
+    <div style="font-size:10.5px;color:var(--muted);margin-top:6px;line-height:1.35;" id="btsCompassSub">
+      Hadap HP: <b style="color:#fff;">0° U</b> • Cincin hijau = arah sinyal RSRP/SINR terkuat
+    </div>
   </div>
 
   <div id="cellList">
@@ -313,7 +331,6 @@
 </div>
 
 <script>
-// Database OUI Merk Router (Termasuk Batch Lokal ZTE, FiberHome, TP-Link, Huawei, dll)
 const OUI_DB = {
   "50C7BF":"TP-Link","F4F26D":"TP-Link","C025E9":"TP-Link","14CC20":"TP-Link","E894F6":"TP-Link","98DAC4":"TP-Link","B0BE76":"TP-Link","60E327":"TP-Link","8416F9":"TP-Link","30B5C2":"TP-Link","D807B6":"TP-Link","AC84C6":"TP-Link","54AF97":"TP-Link","286EDA":"TP-Link","74DA38":"TP-Link",
   "00E0FC":"Huawei","4846FB":"Huawei","70723C":"Huawei","8828B3":"Huawei","D46AA8":"Huawei","E0247F":"Huawei","F8E811":"Huawei","240995":"Huawei","54A51B":"Huawei","AC853D":"Huawei","04F938":"Huawei","346BD3":"Huawei","8038BC":"Huawei","C8D15E":"Huawei","F4C714":"Huawei",
@@ -343,7 +360,15 @@ let gnssFilter = "ALL";
 let zeroRoll = 0, zeroPitch = 0;
 let curRoll = 0, curPitch = 0, curYaw = 0;
 
-// Muat Brankas Sandi Wi-Fi saat halaman siap
+// State Kompas BTS Real-Time
+let btsSweepBuckets = new Array(36).fill(null); // 36 sektor @ 10 derajat
+let btsLockMode = "SWEEP"; // SWEEP | MANUAL | GPS
+let btsTargetBearing = null;
+let btsTargetDistMeters = 0;
+let btsPinnedGps = null; // { lat, lon, cid }
+let activePrimaryCid = "";
+let savedBtsBearings = {};
+
 window.addEventListener("DOMContentLoaded", () => {
   try {
     if (window.AndroidBridge && window.AndroidBridge.loadVault) {
@@ -351,8 +376,10 @@ window.addEventListener("DOMContentLoaded", () => {
     } else {
       wifiVault = JSON.parse(localStorage.getItem("wifi_vault_v1") || "[]");
     }
-  } catch (e) { wifiVault = []; }
+    savedBtsBearings = JSON.parse(localStorage.getItem("bts_bearings_v1") || "{}");
+  } catch (e) { wifiVault = []; savedBtsBearings = {}; }
   renderVault();
+  drawBtsCompass();
 });
 
 function persistVault() {
@@ -381,7 +408,6 @@ function switchTab(tabId, btn) {
 
 window.onTelemetryData = function(data) {
   telemetry = data;
-  // Otomatis catat router yang sedang terhubung ke Brankas Wi-Fi
   if (data.wifi && data.wifi.connectedBssid && data.wifi.connectedBssid !== "02:00:00:00:00:00") {
     const bssid = data.wifi.connectedBssid;
     const ssid = data.wifi.connectedSsid || "[Hidden SSID]";
@@ -678,12 +704,10 @@ function setGnssFilter(code, btn) {
 function calcSatSlantRangeKm(type, svid, elevDeg) {
   const meta = GNSS_META[type] || { altKm: 20200 };
   let h = meta.altKm;
-  // BeiDou GEO/IGSO satelit PRN 1-5 & 59-62 berada di orbit 35.786 km
   if (type === 5 && ((svid >= 1 && svid <= 5) || (svid >= 59 && svid <= 62))) h = 35786;
   const Re = 6371.0;
   const theta = Math.max(0, Math.min(90, elevDeg)) * Math.PI / 180.0;
-  const d = Math.sqrt(Math.pow(Re + h, 2) - Math.pow(Re * Math.cos(theta), 2)) - (Re * Math.sin(theta));
-  return d;
+  return Math.sqrt(Math.pow(Re + h, 2) - Math.pow(Re * Math.cos(theta), 2)) - (Re * Math.sin(theta));
 }
 
 function renderGnss() {
@@ -755,7 +779,6 @@ function drawSkyplot(sats) {
   const w = c.width, h = c.height, cx = w / 2, cy = h / 2, R = (w / 2) - 18;
   ctx.clearRect(0, 0, w, h);
 
-  // Lingkaran Elevasi (0°, 30°, 60°)
   ctx.strokeStyle = "#22303f"; ctx.lineWidth = 1;
   [1, 0.66, 0.33].forEach(scale => {
     ctx.beginPath(); ctx.arc(cx, cy, R * scale, 0, Math.PI * 2); ctx.stroke();
@@ -787,25 +810,20 @@ function renderStarlink() {
   const weatherFactor = parseFloat(document.getElementById("slWeather").value) || 1.0;
   const routerPos = document.getElementById("slRouterPos").value;
 
-  // Hitung arah Dish Starlink berdasarkan Lintang Lokasi (Indonesia ~ -6° s/d -8° LS)
-  // Di ekuator / lintang selatan rendah, konstelasi LEO 53° memiliki kepadatan lintasan optimal ke arah Selatan-Tenggara (155°-180°) atau Utara-Timur Laut
   const recAzim = lat < 0 ? 165 : 15;
   const recTilt = Math.min(35, Math.max(12, Math.round(Math.abs(lat) + 10)));
   document.getElementById("slAzim").textContent = recAzim + "° (" + (lat < 0 ? "Selatan" : "Utara") + ")";
   document.getElementById("slTilt").textContent = recTilt + "°";
 
-  // Estimasi Sky Clearance (%) dari jumlah satelit GNSS in-fix & kekuatan C/N0 di atas elevasi 25°
   const highSats = (gnss.sats || []).filter(s => s.elev >= 25 && s.cn0 >= 22);
   let skyClearPct = Math.min(99, Math.max(18, Math.round((highSats.length / 14) * 100)));
-  if (!gnss.sats || gnss.sats.length === 0) skyClearPct = 50; // default indoor sebelum ke luar ruangan
+  if (!gnss.sats || gnss.sats.length === 0) skyClearPct = 50;
   document.getElementById("slSkyClear").textContent = skyClearPct + "%";
 
-  // Jarak miring satelit LEO Starlink (altitude 550 km, elevasi rata-rata 45°-75°)
   const leoKm = Math.round(550 / Math.sin((40 + (skyClearPct * 0.45)) * Math.PI / 180));
   document.getElementById("slLeoDist").textContent = leoKm + " km";
   document.getElementById("slSlantRange").textContent = leoKm + " km (LEO Shell 550 km)";
 
-  // Kapasitas dasar perangkat Starlink
   let baseDown = hw === "gen3" ? 240 : (hw === "gen2" ? 185 : 110);
   let baseUp = hw === "gen3" ? 32 : (hw === "gen2" ? 24 : 15);
   let routerFactor = routerPos === "open" ? 1.0 : (routerPos === "1wall" ? 0.72 : 0.42);
@@ -854,13 +872,18 @@ window.onSensorTick = function(roll, pitch, yaw) {
   st.style.color = isFlat ? "var(--green)" : "var(--orange)";
 
   drawLevelBubble(r, p, isFlat);
+
+  // Perbarui Kompas BTS secara real-time setiap sensor berputar
+  recordBtsCompassSample();
+  drawBtsCompass();
 };
 
 function calibrateZero() { zeroRoll = curRoll; zeroPitch = curPitch; }
 function resetCalibration() { zeroRoll = 0; zeroPitch = 0; }
 function degToCompass(d) {
+  const norm = ((d % 360) + 360) % 360;
   const dirs = ["U", "TL", "T", "TG", "S", "BD", "B", "BL"];
-  return dirs[Math.round(d / 45) % 8];
+  return dirs[Math.round(norm / 45) % 8];
 }
 
 function drawLevelBubble(roll, pitch, isFlat) {
@@ -874,7 +897,6 @@ function drawLevelBubble(roll, pitch, isFlat) {
   ctx.beginPath(); ctx.arc(cx, cy, 18, 0, Math.PI * 2); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy); ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R); ctx.stroke();
 
-  // Posisi gelembung (maksimal 30 derajat ke tepi lingkaran)
   const bx = cx + Math.max(-1, Math.min(1, roll / 30)) * (R - 16);
   const by = cy - Math.max(-1, Math.min(1, pitch / 30)) * (R - 16);
   ctx.fillStyle = isFlat ? "#00e676" : "#00b0ff";
@@ -887,7 +909,6 @@ function renderElevation() {
   const l = telemetry.loc;
   document.getElementById("sensorListTxt").textContent = l.sensors || "Accelerometer";
   if (l.hasGps) {
-    // Koreksi Geoid rata-rata wilayah Indonesia (~ +28m dari WGS84 ellipsoid ke mdpl)
     const msl = l.gpsAlt - 28.0;
     document.getElementById("altMsl").textContent = msl.toFixed(1) + " mdpl";
     document.getElementById("altWgs").textContent = l.gpsAlt.toFixed(1) + " m";
@@ -900,7 +921,7 @@ function renderElevation() {
   document.getElementById("altBaro").textContent = (l.baroAlt !== null) ? `${l.baroAlt.toFixed(1)} m (${l.baroHpa} hPa)` : "Tidak ada sensor";
 }
 
-// ==================== MODUL 5: BTS TOWER DISTANCE & TRAFFIC LOAD ====================
+// ==================== MODUL 5: BTS TOWER COMPASS, DISTANCE & TRAFFIC ====================
 function arfcnToFreq(gen, arfcn) {
   if (arfcn <= 0 || arfcn === 2147483647) return { band: "Auto", freqMhz: 1800 };
   if (gen === "4G LTE") {
@@ -917,24 +938,27 @@ function arfcnToFreq(gen, arfcn) {
 }
 
 function calcTowerDistance(c, freqMhz) {
-  // Prioritas 1: Timing Advance (TA) modem LTE (1 TA = 78.12 meter)
-  if (c.ta >= 0 && c.ta < 1282) {
+  // Gunakan Timing Advance hanya pada sel yang sedang terhubung aktif (reg === true)
+  if (c.reg && c.ta >= 0 && c.ta < 1282) {
     const meters = Math.max(35, Math.round(c.ta * 78.12));
     return { meters, method: `Timing Advance (TA=${c.ta})` };
   }
-  // Prioritas 2: Model Path-Loss RF (RSRP + Frekuensi)
   const rsrp = (c.rsrp < 0 && c.rsrp > -150) ? c.rsrp : c.dbm;
+  if (rsrp >= 0 || rsrp <= -150) return { meters: 0, method: "Standby" };
   const exp = (27.55 - (20 * Math.log10(freqMhz)) + Math.abs(rsrp) - 36) / 28.0;
   const meters = Math.max(50, Math.min(18000, Math.round(Math.pow(10, exp))));
   return { meters, method: "Estimasi RF Path-Loss" };
 }
 
 function analyzeTowerTraffic(c) {
+  if (!c.reg) {
+    return { label: "SEL TETANGGA", cls: "t-med", desc: "Menara cadangan di sekitar area (belum aktif melayani trafik)." };
+  }
   const rsrq = (c.rsrq < 0 && c.rsrq > -40) ? c.rsrq : null;
   const sinr = (c.sinr > -30 && c.sinr < 50) ? c.sinr : null;
 
   if (rsrq === null && sinr === null) {
-    return { label: "MODUL 3G/2G (NO RSRQ)", cls: "t-med", desc: "Modem hanya melaporkan daya sinyal dasar." };
+    return { label: "MODUL 3G/2G", cls: "t-med", desc: "Modem hanya melaporkan daya sinyal dasar." };
   }
   if ((rsrq !== null && rsrq <= -14) || (sinr !== null && sinr <= 3)) {
     return { label: "🔴 RAMAI / PADAT", cls: "t-high", desc: "Interferensi tinggi / banyak pengguna aktif di sektor BTS ini." };
@@ -945,11 +969,279 @@ function analyzeTowerTraffic(c) {
   return { label: "🟢 TIDAK RAMAI", cls: "t-low", desc: "Kanal bersih & trafik longgar, potensi kecepatan tinggi." };
 }
 
+function getPrimaryRegisteredCell() {
+  if (!telemetry || !telemetry.cell || !telemetry.cell.cells) return null;
+  const regs = telemetry.cell.cells.filter(c => c.reg && c.cid !== "0" && c.cid !== "-1");
+  if (regs.length > 0) {
+    regs.sort((a, b) => b.dbm - a.dbm);
+    return regs[0];
+  }
+  return telemetry.cell.cells[0] || null;
+}
+
+function recordBtsCompassSample() {
+  const p = getPrimaryRegisteredCell();
+  if (!p) return;
+  const idx = Math.floor((((curYaw % 360) + 360) % 360) / 10) % 36;
+  const sinrBonus = (p.sinr > -30 && p.sinr < 50) ? (p.sinr * 0.4) : 0;
+  const score = p.dbm + sinrBonus; // Makin mendekati 0 = sinyal & kualitas makin kuat
+
+  if (btsSweepBuckets[idx] === null) {
+    btsSweepBuckets[idx] = score;
+  } else {
+    btsSweepBuckets[idx] = (btsSweepBuckets[idx] * 0.65) + (score * 0.35);
+  }
+
+  if (btsLockMode === "SWEEP") {
+    let bestIdx = -1;
+    let bestScore = -999;
+    for (let i = 0; i < 36; i++) {
+      if (btsSweepBuckets[i] !== null && btsSweepBuckets[i] > bestScore) {
+        bestScore = btsSweepBuckets[i];
+        bestIdx = i;
+      }
+    }
+    if (bestIdx >= 0) {
+      btsTargetBearing = (bestIdx * 10) + 5;
+      if (activePrimaryCid && activePrimaryCid !== "0") {
+        savedBtsBearings[activePrimaryCid] = { bearing: btsTargetBearing, mode: "SWEEP" };
+        try { localStorage.setItem("bts_bearings_v1", JSON.stringify(savedBtsBearings)); } catch (e) {}
+      }
+    }
+  }
+}
+
+function startBtsSweep() {
+  btsLockMode = "SWEEP";
+  btsSweepBuckets = new Array(36).fill(null);
+  btsPinnedGps = null;
+  document.getElementById("btsLockModeBadge").textContent = "AUTO-SWEEP 360°";
+  document.getElementById("btsLockModeBadge").style.color = "var(--green)";
+  document.getElementById("btnBtsSweep").classList.add("active");
+  drawBtsCompass();
+}
+
+function aimBtsFront() {
+  btsLockMode = "MANUAL";
+  btsTargetBearing = Math.round(((curYaw % 360) + 360) % 360);
+  btsPinnedGps = null;
+  document.getElementById("btsLockModeBadge").textContent = "TERKUNCI MANUAL";
+  document.getElementById("btsLockModeBadge").style.color = "var(--cyan)";
+  document.getElementById("btnBtsSweep").classList.remove("active");
+  if (activePrimaryCid && activePrimaryCid !== "0") {
+    savedBtsBearings[activePrimaryCid] = { bearing: btsTargetBearing, mode: "MANUAL" };
+    try { localStorage.setItem("bts_bearings_v1", JSON.stringify(savedBtsBearings)); } catch (e) {}
+  }
+  drawBtsCompass();
+}
+
+function pinBtsGps() {
+  const loc = telemetry && telemetry.loc;
+  if (!loc || !loc.hasGps) {
+    alert("Menunggu kunci sinyal GPS ponsel terlebih dahulu agar koordinat menara bisa dihitung.");
+    return;
+  }
+  const bearing = (btsTargetBearing !== null) ? btsTargetBearing : Math.round(((curYaw % 360) + 360) % 360);
+  const distM = btsTargetDistMeters > 0 ? btsTargetDistMeters : 500;
+  // Hitung estimasi koordinat menara dari GPS saat ini + jarak + arah kompas
+  const R = 6371000;
+  const brng = bearing * Math.PI / 180;
+  const lat1 = loc.lat * Math.PI / 180;
+  const lon1 = loc.lon * Math.PI / 180;
+  const lat2 = Math.asin(Math.sin(lat1) * Math.cos(distM / R) + Math.cos(lat1) * Math.sin(distM / R) * Math.cos(brng));
+  const lon2 = lon1 + Math.atan2(Math.sin(brng) * Math.sin(distM / R) * Math.cos(lat1), Math.cos(distM / R) - Math.sin(lat1) * Math.sin(lat2));
+
+  const estLat = (lat2 * 180 / Math.PI).toFixed(6);
+  const estLon = (lon2 * 180 / Math.PI).toFixed(6);
+  const input = prompt(`Koordinat estimasi Tower BTS (${distM}m ke arah ${bearing}°).\nAnda bisa langsung klik OK atau ubah koordinat Lat,Lon tower:`, `${estLat}, ${estLon}`);
+  if (!input) return;
+  const parts = input.split(",");
+  if (parts.length === 2 && !isNaN(parseFloat(parts[0])) && !isNaN(parseFloat(parts[1]))) {
+    btsPinnedGps = { lat: parseFloat(parts[0].trim()), lon: parseFloat(parts[1].trim()), cid: activePrimaryCid };
+    btsLockMode = "GPS";
+    document.getElementById("btsLockModeBadge").textContent = "GPS TOWER LOCK";
+    document.getElementById("btsLockModeBadge").style.color = "var(--yellow)";
+    document.getElementById("btnBtsSweep").classList.remove("active");
+    drawBtsCompass();
+  }
+}
+
+function updateGpsToTowerVector() {
+  if (btsLockMode !== "GPS" || !btsPinnedGps || !telemetry || !telemetry.loc || !telemetry.loc.hasGps) return;
+  const lat1 = telemetry.loc.lat * Math.PI / 180;
+  const lon1 = telemetry.loc.lon * Math.PI / 180;
+  const lat2 = btsPinnedGps.lat * Math.PI / 180;
+  const lon2 = btsPinnedGps.lon * Math.PI / 180;
+  const dLon = lon2 - lon1;
+
+  const y = Math.sin(dLon) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+  btsTargetBearing = Math.round(((Math.atan2(y, x) * 180 / Math.PI) + 360) % 360);
+
+  const a = Math.sin((lat2 - lat1) / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+  const gpsDist = Math.round(6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+  if (gpsDist > 0) btsTargetDistMeters = gpsDist;
+}
+
+function drawBtsCompass() {
+  const c = document.getElementById("btsCompassCanvas");
+  if (!c) return;
+  const ctx = c.getContext("2d");
+  const w = c.width, h = c.height, cx = w / 2, cy = h / 2, R = (w / 2) - 16;
+  ctx.clearRect(0, 0, w, h);
+
+  const heading = ((curYaw % 360) + 360) % 360;
+
+  // 1. Garis Patokan Depan Ponsel (Atas Layar = 12 Jam)
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - R - 10);
+  ctx.lineTo(cx, cy - R + 4);
+  ctx.stroke();
+
+  // 2. Cincin Kompas Berputar Mengikuti Arah Hadap HP
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate((-heading) * Math.PI / 180);
+
+  // Gambar Heatmap Kekuatan Sinyal 360° per 10°
+  let validVals = btsSweepBuckets.filter(v => v !== null);
+  let minV = validVals.length ? Math.min(...validVals) : -115;
+  let maxV = validVals.length ? Math.max(...validVals) : -75;
+  if (maxV - minV < 4) minV = maxV - 4;
+
+  for (let i = 0; i < 36; i++) {
+    const val = btsSweepBuckets[i];
+    const a1 = ((i * 10) - 90) * Math.PI / 180;
+    const a2 = (((i + 1) * 10) - 90) * Math.PI / 180;
+    ctx.beginPath();
+    ctx.arc(0, 0, R - 16, a1, a2);
+    ctx.lineWidth = 10;
+    if (val === null) {
+      ctx.strokeStyle = "#18222e";
+    } else {
+      const norm = Math.max(0, Math.min(1, (val - minV) / (maxV - minV)));
+      if (norm >= 0.75) ctx.strokeStyle = "rgba(0, 230, 118, 0.85)";
+      else if (norm >= 0.45) ctx.strokeStyle = "rgba(255, 234, 0, 0.65)";
+      else ctx.strokeStyle = "rgba(255, 61, 0, 0.45)";
+    }
+    ctx.stroke();
+  }
+
+  // Lingkaran Skala Derajat Kompas
+  ctx.strokeStyle = "#263647";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, R - 26, 0, Math.PI * 2); ctx.stroke();
+
+  for (let deg = 0; deg < 360; deg += 15) {
+    const rad = (deg - 90) * Math.PI / 180;
+    const isMajor = (deg % 90 === 0);
+    const rOut = R;
+    const rIn = isMajor ? R - 10 : R - 5;
+    ctx.strokeStyle = deg === 0 ? "#ff3d00" : (isMajor ? "#8b9bb0" : "#324457");
+    ctx.lineWidth = isMajor ? 2 : 1;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(rad) * rIn, Math.sin(rad) * rIn);
+    ctx.lineTo(Math.cos(rad) * rOut, Math.sin(rad) * rOut);
+    ctx.stroke();
+  }
+
+  // Label Mata Angin (U, T, S, B)
+  ctx.font = "bold 12px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#ff5252"; ctx.fillText("U", 0, -(R - 17));
+  ctx.fillStyle = "#cfd8dc"; ctx.fillText("T", R - 17, 0);
+  ctx.fillStyle = "#cfd8dc"; ctx.fillText("S", 0, R - 17);
+  ctx.fillStyle = "#cfd8dc"; ctx.fillText("B", -(R - 17), 0);
+
+  // 3. Jarum Panah Penunjuk Arah Tower BTS
+  if (btsTargetBearing !== null) {
+    ctx.save();
+    ctx.rotate(btsTargetBearing * Math.PI / 180);
+
+    // Garis Pancaran Sinyal ke Tower
+    ctx.strokeStyle = "#00e676";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, 26);
+    ctx.lineTo(0, -(R - 28));
+    ctx.stroke();
+
+    // Kepala Panah Tajam di Ujung Arah BTS
+    ctx.fillStyle = "#00e676";
+    ctx.beginPath();
+    ctx.moveTo(0, -(R - 12));
+    ctx.lineTo(-10, -(R - 32));
+    ctx.lineTo(10, -(R - 32));
+    ctx.closePath();
+    ctx.fill();
+
+    // Ikon Menara BTS di Ujung Lingkaran
+    ctx.fillStyle = "#00b0ff";
+    ctx.beginPath();
+    ctx.arc(0, -(R - 6), 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // 4. Lingkaran Pusat: Jarak Real-Time & Arah BTS
+  ctx.fillStyle = "#0b1118";
+  ctx.beginPath(); ctx.arc(cx, cy, 44, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#00b0ff"; ctx.lineWidth = 1.5; ctx.stroke();
+
+  const distLabel = btsTargetDistMeters > 0
+    ? (btsTargetDistMeters >= 1000 ? (btsTargetDistMeters / 1000).toFixed(2) + " km" : btsTargetDistMeters + " m")
+    : "- m";
+  ctx.fillStyle = "#00e676";
+  ctx.font = "bold 15px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(distLabel, cx, cy - 4);
+
+  ctx.fillStyle = "#8b9bb0";
+  ctx.font = "bold 10px sans-serif";
+  const brngLabel = btsTargetBearing !== null ? `${btsTargetBearing}° ${degToCompass(btsTargetBearing)}` : "PUTAR 360°";
+  ctx.fillText(brngLabel, cx, cy + 13);
+
+  // Perbarui Teks Panduan Putar Kiri / Kanan
+  const guideEl = document.getElementById("btsTurnGuide");
+  const subEl = document.getElementById("btsCompassSub");
+  const bearingTopEl = document.getElementById("cellBearingTxt");
+
+  if (btsTargetBearing !== null) {
+    bearingTopEl.textContent = `${btsTargetBearing}° ${degToCompass(btsTargetBearing)}`;
+    let diff = ((btsTargetBearing - Math.round(heading) + 540) % 360) - 180;
+    if (Math.abs(diff) <= 10) {
+      guideEl.innerHTML = `<span style="color:var(--green);">▲ LURUS MENGHADAP TOWER BTS (${distLabel})</span>`;
+    } else if (diff > 0) {
+      guideEl.innerHTML = `<span style="color:var(--cyan);">Putar Kanan ${diff}° ➔ ke arah ${btsTargetBearing}° ${degToCompass(btsTargetBearing)}</span>`;
+    } else {
+      guideEl.innerHTML = `<span style="color:var(--cyan);">⬅ Putar Kiri ${Math.abs(diff)}° ke arah ${btsTargetBearing}° ${degToCompass(btsTargetBearing)}</span>`;
+    }
+  } else {
+    bearingTopEl.textContent = "-";
+  }
+  subEl.innerHTML = `Hadap HP: <b style="color:#fff;">${Math.round(heading)}° ${degToCompass(heading)}</b> • Sektor terukur: <b>${validVals.length}/36</b>`;
+}
+
 function renderCell() {
   if (!telemetry || !telemetry.cell) return;
-  const cells = telemetry.cell.cells || [];
+  const rawCells = telemetry.cell.cells || [];
   const op = telemetry.cell.operator || "Operator";
-  document.getElementById("cellCount").textContent = cells.length;
+
+  // Gabungkan/hapus duplikasi sel ganda dengan CID + PCI + Status sama
+  const uniqueMap = {};
+  rawCells.forEach(c => {
+    const key = `${c.gen}_${c.cid}_${c.pci}_${c.reg}`;
+    if (!uniqueMap[key] || c.dbm > uniqueMap[key].dbm) {
+      uniqueMap[key] = c;
+    }
+  });
+  const cells = Object.values(uniqueMap);
 
   const list = document.getElementById("cellList");
   if (cells.length === 0) {
@@ -965,14 +1257,30 @@ function renderCell() {
   const pBand = arfcnToFreq(primary.gen, primary.arfcn);
   const pDist = calcTowerDistance(primary, pBand.freqMhz);
 
+  btsTargetDistMeters = pDist.meters;
+  if (primary.cid && primary.cid !== "0" && primary.cid !== activePrimaryCid) {
+    activePrimaryCid = primary.cid;
+    if (savedBtsBearings[activePrimaryCid]) {
+      btsTargetBearing = savedBtsBearings[activePrimaryCid].bearing;
+      btsLockMode = savedBtsBearings[activePrimaryCid].mode;
+      document.getElementById("btsLockModeBadge").textContent = btsLockMode === "MANUAL" ? "TERKUNCI MANUAL" : "AUTO-SWEEP 360°";
+    }
+  }
+  updateGpsToTowerVector();
+  drawBtsCompass();
+
   document.getElementById("cellGen").textContent = primary.gen;
-  document.getElementById("cellDist").textContent = pDist.meters >= 1000 ? (pDist.meters / 1000).toFixed(2) + " km" : pDist.meters + " m";
+  document.getElementById("cellDist").textContent = btsTargetDistMeters >= 1000 ? (btsTargetDistMeters / 1000).toFixed(2) + " km" : btsTargetDistMeters + " m";
   document.getElementById("cellRsrp").textContent = primary.dbm + " dBm";
 
   list.innerHTML = cells.map(c => {
     const bInfo = arfcnToFreq(c.gen, c.arfcn);
-    const distObj = calcTowerDistance(c, bInfo.freqMhz);
-    const distTxt = distObj.meters >= 1000 ? (distObj.meters / 1000).toFixed(2) + " km (" + distObj.meters + " m)" : distObj.meters + " meter";
+    const distObj = (c === primary && btsLockMode === "GPS")
+      ? { meters: btsTargetDistMeters, method: "GPS + Vektor Tower" }
+      : calcTowerDistance(c, bInfo.freqMhz);
+    const distTxt = distObj.meters > 0
+      ? (distObj.meters >= 1000 ? (distObj.meters / 1000).toFixed(2) + " km (" + distObj.meters + " m)" : distObj.meters + " meter")
+      : "Standby";
     const traffic = analyzeTowerTraffic(c);
     const rsrqTxt = (c.rsrq < 0 && c.rsrq > -40) ? c.rsrq + " dB" : "N/A";
     const sinrTxt = (c.sinr > -30 && c.sinr < 50) ? c.sinr + " dB" : "N/A";
@@ -982,7 +1290,7 @@ function renderCell() {
         <div class="card-top">
           <div>
             <div class="ssid">${esc(op)} • ${c.gen} ${c.reg ? '<span class="badge" style="color:var(--cyan);">TERHUBUNG</span>' : '<span class="badge">TETANGGA</span>'}</div>
-            <div class="sub-txt">${bInfo.band} • CID: ${c.cid} • PCI: ${c.pci >= 0 ? c.pci : '-'}</div>
+            <div class="sub-txt">${bInfo.band} • CID: ${c.cid !== "0" ? c.cid : "-"} • PCI: ${c.pci >= 0 ? c.pci : '-'}</div>
           </div>
           <span class="traffic-pill ${traffic.cls}">${traffic.label}</span>
         </div>
@@ -994,7 +1302,7 @@ function renderCell() {
           <span>RSRP/Daya: <b>${c.dbm} dBm</b></span>
           <span>RSRQ: <b>${rsrqTxt}</b></span>
           <span>SINR: <b>${sinrTxt}</b></span>
-          <span>TAC/LAC: <b>${c.tac >= 0 ? c.tac : '-'}</b></span>
+          <span>TAC/LAC: <b>${c.tac > 0 ? c.tac : '-'}</b></span>
           <span>CQI: <b>${c.cqi >= 0 && c.cqi <= 15 ? c.cqi + '/15' : 'N/A'}</b></span>
           <span>ARFCN: <b>${c.arfcn > 0 && c.arfcn < 2147483647 ? c.arfcn : '-'}</b></span>
         </div>
