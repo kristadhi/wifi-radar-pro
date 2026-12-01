@@ -45,6 +45,7 @@ import android.telephony.CellSignalStrengthLte;
 import android.telephony.CellSignalStrengthNr;
 import android.telephony.CellSignalStrengthWcdma;
 import android.telephony.TelephonyManager;
+import android.text.TextUtils;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -60,6 +61,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.Executor;
 
 public class MainActivity extends Activity implements SensorEventListener {
 
@@ -73,7 +75,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     private Handler mainHandler;
     private boolean isScanning = true;
     private static final int PERMISSION_REQUEST_CODE = 102;
-    private static final int SCAN_INTERVAL_MS = 2000;
+    private static final int SCAN_INTERVAL_MS = 1500;
 
     // Sensor state
     private float[] accelVals = new float[3];
@@ -89,10 +91,18 @@ public class MainActivity extends Activity implements SensorEventListener {
     private long lastSensorPushMs = 0L;
     private String activeSensorsStr = "";
 
-    // Location & GNSS state
+    // Location, GNSS & Cell cache
     private Location lastGpsLocation = null;
     private Location lastNetLocation = null;
     private String latestGnssJson = "{\"total\":0,\"inFix\":0,\"sats\":[]}";
+    private List<CellInfo> freshCellList = null;
+
+    private final Executor mainExecutor = new Executor() {
+        @Override
+        public void execute(Runnable command) {
+            mainHandler.post(command);
+        }
+    };
 
     private final BroadcastReceiver wifiScanReceiver = new BroadcastReceiver() {
         @Override
@@ -107,6 +117,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             if (isScanning && hasLocationPermission()) {
                 triggerWifiScan();
             }
+            requestFreshCellInfo();
             pushAllTelemetryToWeb();
             mainHandler.postDelayed(this, SCAN_INTERVAL_MS);
         }
@@ -207,19 +218,12 @@ public class MainActivity extends Activity implements SensorEventListener {
         if (sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null) names.add("Accelerometer");
         if (sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD) != null) names.add("Magnetometer");
         if (sensorManager.getDefaultSensor(Sensor.TYPE_PRESSURE) != null) names.add("Barometer");
-        activeSensorsStr = String.join(", ", names);
+        activeSensorsStr = TextUtils.join(", ", names);
     }
 
     private boolean hasLocationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
-        }
-        return true;
-    }
-
-    private boolean hasPhonePermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            return checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED;
         }
         return true;
     }
@@ -247,6 +251,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
         startLocationAndGnss();
         triggerWifiScan();
+        requestFreshCellInfo();
     }
 
     @Override
@@ -256,6 +261,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             if (hasLocationPermission()) {
                 startLocationAndGnss();
                 triggerWifiScan();
+                requestFreshCellInfo();
             } else {
                 Toast.makeText(this, "Izin Lokasi diperlukan untuk Wi-Fi, GNSS, dan BTS.", Toast.LENGTH_LONG).show();
             }
@@ -283,12 +289,12 @@ public class MainActivity extends Activity implements SensorEventListener {
 
         try {
             if (gpsOn) {
-                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1500, 0f, locationListener, Looper.getMainLooper());
+                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1200, 0f, locationListener, Looper.getMainLooper());
                 Location last = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
                 if (last != null) lastGpsLocation = last;
             }
             if (netOn) {
-                locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 3000, 0f, locationListener, Looper.getMainLooper());
+                locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 2500, 0f, locationListener, Looper.getMainLooper());
                 Location lastN = locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
                 if (lastN != null) lastNetLocation = lastN;
             }
@@ -302,6 +308,23 @@ public class MainActivity extends Activity implements SensorEventListener {
             try { wifiManager.setWifiEnabled(true); } catch (Exception ignored) {}
         }
         wifiManager.startScan();
+    }
+
+    @SuppressLint("MissingPermission")
+    private void requestFreshCellInfo() {
+        if (!hasLocationPermission() || telephonyManager == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                telephonyManager.requestCellInfoUpdate(mainExecutor, new TelephonyManager.CellInfoCallback() {
+                    @Override
+                    public void onCellInfo(List<CellInfo> cellInfo) {
+                        if (cellInfo != null && !cellInfo.isEmpty()) {
+                            freshCellList = cellInfo;
+                        }
+                    }
+                });
+            } catch (Exception ignored) {}
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -407,10 +430,10 @@ public class MainActivity extends Activity implements SensorEventListener {
         sb.append("{\"operator\":\"").append(escapeJson(operator)).append("\",\"cells\":[");
 
         if (hasLocationPermission() && telephonyManager != null) {
-            List<CellInfo> cells = null;
-            try {
-                cells = telephonyManager.getAllCellInfo();
-            } catch (Exception ignored) {}
+            List<CellInfo> cells = freshCellList;
+            if (cells == null || cells.isEmpty()) {
+                try { cells = telephonyManager.getAllCellInfo(); } catch (Exception ignored) {}
+            }
 
             if (cells != null) {
                 boolean first = true;
@@ -523,7 +546,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
 
         long now = System.currentTimeMillis();
-        if (now - lastSensorPushMs >= 120L && webView != null) {
+        if (now - lastSensorPushMs >= 100L && webView != null) {
             lastSensorPushMs = now;
             final String js = String.format(Locale.US,
                     "if(window.onSensorTick) window.onSensorTick(%.2f, %.2f, %.1f);",
@@ -607,6 +630,7 @@ public class MainActivity extends Activity implements SensorEventListener {
                 @Override
                 public void run() {
                     triggerWifiScan();
+                    requestFreshCellInfo();
                     pushAllTelemetryToWeb();
                 }
             });
