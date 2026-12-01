@@ -3,11 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>WiFi Radar Pro</title>
+<title>WiFi Radar Pro v1.2 Alpha</title>
 <style>
   :root {
-    --bg: #0b0f14;
-    --card: #131a22;
+    --bg: #0a0e13;
+    --card: #121922;
+    --card2: #0e141c;
     --border: #22303f;
     --text: #e6edf3;
     --muted: #8b9bb0;
@@ -16,104 +17,307 @@
     --orange: #ff9100;
     --red: #ff3d00;
     --cyan: #00b0ff;
+    --purple: #b388ff;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  body { background: var(--bg); color: var(--text); padding: 10px; font-size: 13px; }
+  body { background: var(--bg); color: var(--text); padding: 8px 8px 66px 8px; font-size: 12.5px; }
   .header { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; }
-  .title { font-weight: 700; font-size: 15px; color: var(--cyan); display: flex; align-items: center; gap: 6px; }
-  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse 1.2s infinite; }
+  .title { font-weight: 800; font-size: 14px; color: var(--cyan); display: flex; align-items: center; gap: 6px; }
+  .ver-tag { font-size: 10px; background: #162638; color: var(--green); padding: 2px 6px; border-radius: 4px; border: 1px solid #1f4d3a; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse 1.2s infinite; }
   @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
-  .stats-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; }
-  .stat-box { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 6px; text-align: center; }
-  .stat-val { font-size: 14px; font-weight: 700; color: #fff; }
-  .stat-lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; }
-  .controls { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
-  button, select { background: var(--card); color: var(--text); border: 1px solid var(--border); padding: 6px 10px; border-radius: 7px; font-size: 12px; font-weight: 600; }
+
+  .tab-bar { position: fixed; bottom: 0; left: 0; right: 0; background: #0d131a; border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(5, 1fr); z-index: 99; padding: 4px 2px; }
+  .tab-btn { background: transparent; border: none; color: var(--muted); padding: 6px 2px; font-size: 10px; font-weight: 700; display: flex; flex-direction: column; align-items: center; gap: 2px; border-radius: 6px; }
+  .tab-btn span.ico { font-size: 15px; }
+  .tab-btn.active { color: var(--cyan); background: #14202e; }
+
+  .page { display: none; }
+  .page.active { display: block; }
+
+  .stats-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 8px; }
+  .stat-box { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 6px 4px; text-align: center; }
+  .stat-val { font-size: 13px; font-weight: 800; color: #fff; }
+  .stat-lbl { font-size: 9.5px; color: var(--muted); text-transform: uppercase; margin-top: 1px; }
+
+  .controls { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 8px; }
+  button, select, input { background: var(--card); color: var(--text); border: 1px solid var(--border); padding: 6px 9px; border-radius: 7px; font-size: 11.5px; font-weight: 600; }
   button.active { background: #004d40; border-color: var(--green); color: var(--green); }
-  .radar-box { background: var(--card); border: 1px solid var(--cyan); border-radius: 10px; padding: 10px; margin-bottom: 8px; display: none; }
-  .radar-box.show { display: block; }
-  .radar-dist { font-size: 28px; font-weight: 800; color: var(--green); text-align: center; margin: 4px 0; }
-  canvas { width: 100%; height: 65px; background: #080b0f; border-radius: 6px; border: 1px solid var(--border); display: block; margin-top: 6px; }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-bottom: 8px; position: relative; }
+  button.primary { background: #0c3547; border-color: var(--cyan); color: var(--cyan); }
+
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 9px; margin-bottom: 8px; }
   .card.connected { border-color: var(--cyan); }
-  .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-  .ssid { font-size: 15px; font-weight: 700; color: #fff; word-break: break-all; }
-  .vendor { font-size: 11px; color: var(--cyan); font-weight: 600; margin-top: 2px; }
-  .dist-badge { text-align: right; min-width: 72px; }
-  .dist-num { font-size: 17px; font-weight: 800; }
-  .rssi-num { font-size: 11px; color: var(--muted); }
-  .bar-bg { width: 100%; height: 5px; background: #1e2833; border-radius: 3px; overflow: hidden; margin: 7px 0; }
+  .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
+  .ssid { font-size: 14px; font-weight: 700; color: #fff; word-break: break-all; }
+  .sub-txt { font-size: 11px; color: var(--cyan); font-weight: 600; margin-top: 2px; }
+  .dist-badge { text-align: right; min-width: 74px; }
+  .dist-num { font-size: 15px; font-weight: 800; }
+  .rssi-num { font-size: 10.5px; color: var(--muted); }
+  .bar-bg { width: 100%; height: 5px; background: #1e2833; border-radius: 3px; overflow: hidden; margin: 6px 0; }
   .bar-fill { height: 100%; transition: width 0.3s; }
-  .meta-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; font-size: 11px; color: var(--muted); background: #0e141b; padding: 6px; border-radius: 6px; }
+  .meta-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; font-size: 10.5px; color: var(--muted); background: var(--card2); padding: 6px; border-radius: 6px; }
   .meta-grid span b { color: var(--text); }
-  .card-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 7px; font-size: 11px; }
-  .badge { padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; background: #1d2733; }
-  .log-panel { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-top: 10px; }
-  .log-list { max-height: 130px; overflow-y: auto; font-size: 11px; color: var(--muted); margin-top: 6px; }
-  .log-item { padding: 4px 0; border-bottom: 1px solid #1b242f; }
+  .card-actions { display: flex; justify-content: space-between; align-items: center; gap: 5px; margin-top: 7px; flex-wrap: wrap; }
+  .badge { padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; background: #1d2733; display: inline-block; }
+
+  .radar-box { background: var(--card); border: 1px solid var(--cyan); border-radius: 10px; padding: 9px; margin-bottom: 8px; display: none; }
+  .radar-box.show { display: block; }
+  canvas { display: block; margin: 6px auto; background: #070b10; border-radius: 8px; border: 1px solid var(--border); }
+
+  .flag-bar { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 8px; }
+  .flag-btn { white-space: nowrap; padding: 5px 9px; border-radius: 16px; font-size: 11px; }
+  .flag-btn.active { background: #13394d; border-color: var(--cyan); color: #fff; }
+
+  .vault-item { background: var(--card2); border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin-top: 6px; }
+  .info-banner { background: #111f2e; border-left: 3px solid var(--cyan); padding: 7px 9px; border-radius: 6px; font-size: 11px; color: #b8cde0; margin-bottom: 8px; line-height: 1.4; }
+  .traffic-pill { padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: 800; }
+  .t-low { background: #073b22; color: var(--green); border: 1px solid #00a152; }
+  .t-med { background: #3b2e05; color: var(--yellow); border: 1px solid #c7a500; }
+  .t-high { background: #3d1007; color: var(--red); border: 1px solid #c62828; }
 </style>
 </head>
 <body>
 
 <div class="header">
-  <div class="title"><div class="dot" id="scanDot"></div> WiFi Radar Pro</div>
+  <div class="title"><div class="dot" id="scanDot"></div> WiFi Radar Pro <span class="ver-tag">V1.2 ALPHA</span></div>
   <div style="display:flex;gap:5px;">
-    <button onclick="manualScan()">Scan</button>
+    <button onclick="manualRefresh()">Scan</button>
     <button id="btnAuto" class="active" onclick="toggleAuto()">Live: ON</button>
   </div>
 </div>
 
-<div class="stats-bar">
-  <div class="stat-box"><div class="stat-val" id="stCount">0</div><div class="stat-lbl">Router</div></div>
-  <div class="stat-box"><div class="stat-val" id="stBest">-</div><div class="stat-lbl">Terdekat</div></div>
-  <div class="stat-box"><div class="stat-val" id="stTx">-</div><div class="stat-lbl">Tx Speed</div></div>
-  <div class="stat-box"><div class="stat-val" id="stIp" style="font-size:11px;padding-top:2px;">-</div><div class="stat-lbl">IP Lokal</div></div>
-</div>
-
-<div class="controls">
-  <select id="envFactor" onchange="reRender()">
-    <option value="2.0">Lingkungan: Outdoor (n=2.0)</option>
-    <option value="2.7" selected>Lingkungan: Indoor Ringan (n=2.7)</option>
-    <option value="3.3">Lingkungan: Banyak Tembok (n=3.3)</option>
-  </select>
-  <select id="bandFilter" onchange="reRender()">
-    <option value="ALL">Semua Band</option>
-    <option value="2.4">2.4 GHz</option>
-    <option value="5">5 GHz</option>
-  </select>
-  <button id="btnBeep" onclick="toggleBeep()">Audio Radar: OFF</button>
-</div>
-
-<div class="radar-box" id="radarBox">
-  <div style="display:flex;justify-content:space-between;align-items:center;">
-    <strong id="targetTitle" style="color:var(--cyan);">Target Router</strong>
-    <button onclick="closeTarget()" style="padding:2px 8px;">Tutup</button>
+<!-- ==================== TAB 1: WI-FI RADAR + PASSWORD VAULT ==================== -->
+<div id="page-wifi" class="page active">
+  <div class="stats-bar">
+    <div class="stat-box"><div class="stat-val" id="stCount">0</div><div class="stat-lbl">Router</div></div>
+    <div class="stat-box"><div class="stat-val" id="stBest">-</div><div class="stat-lbl">Terdekat</div></div>
+    <div class="stat-box"><div class="stat-val" id="stTx">-</div><div class="stat-lbl">Tx Speed</div></div>
+    <div class="stat-box"><div class="stat-val" id="stIp" style="font-size:10.5px;padding-top:2px;">-</div><div class="stat-lbl">IP Lokal</div></div>
   </div>
-  <div class="radar-dist" id="targetDist">0.0 m</div>
-  <div style="text-align:center;font-size:11px;color:var(--muted);" id="targetDetail">-</div>
-  <canvas id="signalChart" width="320" height="65"></canvas>
+
+  <div class="controls">
+    <select id="envFactor" onchange="renderWifi()">
+      <option value="2.0">Outdoor (n=2.0)</option>
+      <option value="2.7" selected>Indoor Ringan (n=2.7)</option>
+      <option value="3.3">Banyak Tembok (n=3.3)</option>
+    </select>
+    <select id="bandFilter" onchange="renderWifi()">
+      <option value="ALL">Semua Band</option>
+      <option value="2.4">2.4 GHz</option>
+      <option value="5">5 GHz</option>
+    </select>
+    <button id="btnBeep" onclick="toggleBeep()">Audio: OFF</button>
+    <button class="primary" onclick="toggleVaultPanel()">🔑 Brankas Sandi (<span id="vaultCount">0</span>)</button>
+  </div>
+
+  <!-- Brankas Sandi Wi-Fi -->
+  <div class="card" id="vaultPanel" style="display:none;border-color:var(--yellow);">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+      <strong style="color:var(--yellow);">🔑 Brankas Sandi & Riwayat Koneksi Wi-Fi</strong>
+      <button onclick="toggleVaultPanel()" style="padding:2px 8px;">Tutup</button>
+    </div>
+    <div class="info-banner">
+      Setiap router yang terhubung ke HP otomatis tercatat di sini. Ketuk <b>Simpan/Edit Sandi</b> pada kartu router untuk menyimpan password agar mudah dilihat & disalin kapan saja.
+    </div>
+    <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px;">
+      <button class="primary" onclick="addManualVault()">+ Tambah Manual</button>
+      <button onclick="openSysWifi()">Buka Wi-Fi HP (QR Sistem)</button>
+      <button onclick="exportVaultCsv()">Export CSV</button>
+    </div>
+    <div id="vaultList">Belum ada riwayat router tersimpan.</div>
+  </div>
+
+  <!-- Radar Target Focus -->
+  <div class="radar-box" id="radarBox">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <strong id="targetTitle" style="color:var(--cyan);">Target Router</strong>
+      <button onclick="closeTarget()" style="padding:2px 8px;">Tutup</button>
+    </div>
+    <div style="font-size:24px;font-weight:800;color:var(--green);text-align:center;margin:4px 0;" id="targetDist">0.0 m</div>
+    <div style="text-align:center;font-size:11px;color:var(--muted);" id="targetDetail">-</div>
+    <canvas id="signalChart" width="320" height="60" style="width:100%;height:60px;"></canvas>
+  </div>
+
+  <div id="networkList">
+    <div style="text-align:center;padding:24px;color:var(--muted);">Memindai router Wi-Fi di sekitar perangkat...</div>
+  </div>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <strong>Mapping Cakupan Sinyal (<span id="logCount">0</span> titik)</strong>
+      <div style="display:flex;gap:5px;">
+        <button class="primary" onclick="recordPoint()">+ Catat Titik</button>
+        <button onclick="exportMappingCsv()">Export CSV</button>
+      </div>
+    </div>
+    <div id="logList" style="max-height:110px;overflow-y:auto;font-size:11px;color:var(--muted);margin-top:6px;">Belum ada titik mapping yang dicatat.</div>
+  </div>
 </div>
 
-<div id="networkList">
-  <div style="text-align:center;padding:30px;color:var(--muted);">Memindai router Wi-Fi di sekitar perangkat...</div>
+<!-- ==================== TAB 2: GNSS SATELLITE RADAR ==================== -->
+<div id="page-gnss" class="page">
+  <div class="stats-bar">
+    <div class="stat-box"><div class="stat-val" id="gnssTotal">0</div><div class="stat-lbl">Satelit</div></div>
+    <div class="stat-box"><div class="stat-val" style="color:var(--green);" id="gnssFix">0</div><div class="stat-lbl">In-Fix</div></div>
+    <div class="stat-box"><div class="stat-val" id="gnssAvgSnr">-</div><div class="stat-lbl">Avg dB-Hz</div></div>
+    <div class="stat-box"><div class="stat-val" id="gnssNearest">-</div><div class="stat-lbl">Terdekat</div></div>
+  </div>
+
+  <div class="flag-bar" id="gnssFilterBar">
+    <button class="flag-btn active" onclick="setGnssFilter('ALL', this)">🌍 Semua</button>
+    <button class="flag-btn" onclick="setGnssFilter('1', this)">🇺🇸 GPS</button>
+    <button class="flag-btn" onclick="setGnssFilter('3', this)">🇷🇺 GLONASS</button>
+    <button class="flag-btn" onclick="setGnssFilter('6', this)">🇪🇺 Galileo</button>
+    <button class="flag-btn" onclick="setGnssFilter('5', this)">🇨🇳 BeiDou</button>
+    <button class="flag-btn" onclick="setGnssFilter('4', this)">🇯🇵 QZSS</button>
+    <button class="flag-btn" onclick="setGnssFilter('7', this)">🇮🇳 NavIC</button>
+    <button class="flag-btn" onclick="setGnssFilter('2', this)">🌐 SBAS</button>
+  </div>
+
+  <div class="card" style="text-align:center;">
+    <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-bottom:4px;">
+      <span>Peta Langit Satelit (Skyplot 360°)</span>
+      <span><b style="color:var(--green);">● In-Fix</b> | <b style="color:var(--yellow);">● Terlihat</b></span>
+    </div>
+    <canvas id="skyplotCanvas" width="250" height="250" style="width:230px;height:230px;border-radius:50%;"></canvas>
+  </div>
+
+  <div id="gnssList">
+    <div style="text-align:center;padding:24px;color:var(--muted);">Menunggu sinyal satelit GNSS dari langit terbuka...</div>
+  </div>
 </div>
 
-<div class="log-panel">
-  <div style="display:flex;justify-content:space-between;align-items:center;">
-    <strong>Mapping Cakupan Sinyal (<span id="logCount">0</span> titik)</strong>
-    <div style="display:flex;gap:5px;">
-      <button onclick="recordPoint()" style="border-color:var(--cyan);color:var(--cyan);">+ Catat Titik</button>
-      <button onclick="exportCSV()">Export CSV</button>
+<!-- ==================== TAB 3: STARLINK (SPACEX) SITE SURVEY ==================== -->
+<div id="page-starlink" class="page">
+  <div class="info-banner">
+    <b>Mode Survei Pra-Instalasi Starlink (LEO 550 km):</b> Menggabungkan koordinat GPS aktual, orientasi kompas HP, dan pembacaan halangan langit (<i>Sky Obstruction</i>) dari satelit GNSS untuk menentukan arah pasang Dish & lokasi Router Starlink sebelum unit fisik dibeli/dipasang.
+  </div>
+
+  <div class="stats-bar">
+    <div class="stat-box"><div class="stat-val" style="color:var(--cyan);" id="slAzim">-</div><div class="stat-lbl">Arah Dish</div></div>
+    <div class="stat-box"><div class="stat-val" style="color:var(--green);" id="slTilt">-</div><div class="stat-lbl">Sudut Tilt</div></div>
+    <div class="stat-box"><div class="stat-val" id="slSkyClear">-</div><div class="stat-lbl">Langit Bebas</div></div>
+    <div class="stat-box"><div class="stat-val" id="slLeoDist">550 km</div><div class="stat-lbl">Orbit LEO</div></div>
+  </div>
+
+  <div class="card">
+    <strong style="color:var(--cyan);">Simulasi Perangkat & Kondisi Lokasi Pemasangan</strong>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;">
+      <div>
+        <div style="font-size:10px;color:var(--muted);margin-bottom:3px;">Tipe Perangkat Starlink</div>
+        <select id="slHardware" onchange="renderStarlink()" style="width:100%;">
+          <option value="gen3">Starlink Standard (Gen 3 WiFi 6)</option>
+          <option value="gen2">Starlink Actuated (Gen 2)</option>
+          <option value="mini">Starlink Mini (Integrated WiFi)</option>
+        </select>
+      </div>
+      <div>
+        <div style="font-size:10px;color:var(--muted);margin-bottom:3px;">Kondisi Cuaca / Langit</div>
+        <select id="slWeather" onchange="renderStarlink()" style="width:100%;">
+          <option value="1.0">Cerah / Berawan Ringan</option>
+          <option value="0.82">Mendung Tebal</option>
+          <option value="0.58">Hujan Lebat (Ku-Band Rain Fade)</option>
+        </select>
+      </div>
+      <div style="grid-column:span 2;">
+        <div style="font-size:10px;color:var(--muted);margin-bottom:3px;">Rencana Penempatan Router Wi-Fi Starlink</div>
+        <select id="slRouterPos" onchange="renderStarlink()" style="width:100%;">
+          <option value="open">Ruang Tengah Terbuka (Line-of-Sight ke Klien)</option>
+          <option value="1wall">Terhalang 1 Dinding Bata / Kayu</option>
+          <option value="2wall">Terhalang 2+ Dinding Beton / Beda Lantai</option>
+        </select>
+      </div>
     </div>
   </div>
-  <div class="log-list" id="logList">Belum ada titik mapping yang dicatat.</div>
+
+  <div class="card" style="border-color:var(--green);">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <strong style="color:var(--green);">Potensi Kecepatan & Penerimaan Sinyal</strong>
+      <span class="badge" id="slQualityBadge" style="color:var(--green);">OPTIMAL</span>
+    </div>
+    <div class="meta-grid" style="margin-top:8px;grid-template-columns:repeat(2,1fr);">
+      <span>Potensi Download: <b id="slDownSpeed" style="color:var(--green);font-size:13px;">-</b></span>
+      <span>Potensi Upload: <b id="slUpSpeed" style="color:var(--cyan);font-size:13px;">-</b></span>
+      <span>Estimasi Latency: <b id="slPing">-</b></span>
+      <span>Jarak Satelit LEO: <b id="slSlantRange">-</b></span>
+      <span>Sinyal Wi-Fi Router: <b id="slRouterWifi">-</b></span>
+      <span>Risiko Putus (Obstruction): <b id="slDropRisk">-</b></span>
+    </div>
+    <div id="slAdvice" style="margin-top:8px;font-size:11.5px;color:#d0e2f2;line-height:1.45;background:var(--card2);padding:8px;border-radius:6px;">
+      Arahkan ponsel ke langit terbuka di titik rencana pemasangan antena Starlink untuk membaca hambatan langit secara otomatis.
+    </div>
+  </div>
+</div>
+
+<!-- ==================== TAB 4: ELEVASI, ROLL, PITCH & WATERPAS ==================== -->
+<div id="page-level" class="page">
+  <div class="stats-bar">
+    <div class="stat-box"><div class="stat-val" style="color:var(--cyan);" id="lvlRoll">0.0°</div><div class="stat-lbl">Body Roll</div></div>
+    <div class="stat-box"><div class="stat-val" style="color:var(--cyan);" id="lvlPitch">0.0°</div><div class="stat-lbl">Pitch</div></div>
+    <div class="stat-box"><div class="stat-val" style="color:var(--green);" id="lvlYaw">0°</div><div class="stat-lbl">Kompas</div></div>
+    <div class="stat-box"><div class="stat-val" id="lvlStatus">MIRING</div><div class="stat-lbl">Waterpas</div></div>
+  </div>
+
+  <div class="card" style="text-align:center;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+      <strong>Waterpas Digital (2D Spirit Level)</strong>
+      <div style="display:flex;gap:5px;">
+        <button class="primary" onclick="calibrateZero()">Kalibrasi Nol</button>
+        <button onclick="resetCalibration()">Reset</button>
+      </div>
+    </div>
+    <canvas id="levelCanvas" width="240" height="240" style="width:220px;height:220px;border-radius:50%;"></canvas>
+    <div style="font-size:10.5px;color:var(--muted);margin-top:4px;">Sensor Aktif: <b id="sensorListTxt" style="color:var(--text);">-</b></div>
+  </div>
+
+  <div class="card">
+    <strong style="color:var(--green);">Pembacaan Titik Ketinggian / Elevasi (GPS & A-GPS)</strong>
+    <div class="meta-grid" style="margin-top:8px;grid-template-columns:repeat(2,1fr);">
+      <span>Elevasi mdpl (Terkoreksi): <b id="altMsl" style="color:var(--green);font-size:13px;">-</b></span>
+      <span>GPS WGS84 Raw: <b id="altWgs">-</b></span>
+      <span>A-GPS / Network Alt: <b id="altAgps">-</b></span>
+      <span>Barometer Alt: <b id="altBaro">-</b></span>
+      <span>Akurasi Vertikal: <b id="altVacc">-</b></span>
+      <span>Akurasi Horizontal: <b id="altHacc">-</b></span>
+      <span>Koordinat GPS: <b id="altCoord" style="font-size:10px;">-</b></span>
+      <span>Kecepatan Gerak: <b id="altSpeed">-</b></span>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== TAB 5: BTS TOWER DISTANCE & TRAFFIC LOAD ==================== -->
+<div id="page-cell" class="page">
+  <div class="stats-bar">
+    <div class="stat-box"><div class="stat-val" id="cellGen">-</div><div class="stat-lbl">Jaringan</div></div>
+    <div class="stat-box"><div class="stat-val" style="color:var(--cyan);" id="cellDist">-</div><div class="stat-lbl">Jarak BTS</div></div>
+    <div class="stat-box"><div class="stat-val" id="cellRsrp">-</div><div class="stat-lbl">RSRP/dBm</div></div>
+    <div class="stat-box"><div class="stat-val" id="cellCount">0</div><div class="stat-lbl">Sel Aktif</div></div>
+  </div>
+
+  <div class="info-banner">
+    <b>Analisis Kepadatan Trafik BTS:</b> Dihitung dari perbandingan <b>Daya Sinyal (RSRP)</b> terhadap <b>Kualitas Kanal & Interferensi (RSRQ / SINR)</b>. Sinyal kuat namun RSRQ/SINR rendah menandakan sektor tower sedang padat pengguna.
+  </div>
+
+  <div id="cellList">
+    <div style="text-align:center;padding:24px;color:var(--muted);">Membaca sinyal tower seluler (3G / 4G LTE / 5G NR)...</div>
+  </div>
+</div>
+
+<!-- Bottom Navigation -->
+<div class="tab-bar">
+  <button class="tab-btn active" onclick="switchTab('wifi', this)"><span class="ico">📶</span>Wi-Fi</button>
+  <button class="tab-btn" onclick="switchTab('gnss', this)"><span class="ico">🛰️</span>GNSS</button>
+  <button class="tab-btn" onclick="switchTab('starlink', this)"><span class="ico">🚀</span>Starlink</button>
+  <button class="tab-btn" onclick="switchTab('level', this)"><span class="ico">📐</span>Waterpas</button>
+  <button class="tab-btn" onclick="switchTab('cell', this)"><span class="ico">🗼</span>BTS Tower</button>
 </div>
 
 <script>
+// Database OUI Merk Router (Termasuk Batch Lokal ZTE, FiberHome, TP-Link, Huawei, dll)
 const OUI_DB = {
-  "50C7BF":"TP-Link","F4F26D":"TP-Link","C025E9":"TP-Link","14CC20":"TP-Link","E894F6":"TP-Link","98DAC4":"TP-Link","B0BE76":"TP-Link","60E327":"TP-Link","8416F9":"TP-Link","30B5C2":"TP-Link","D807B6":"TP-Link","AC84C6":"TP-Link","001D0F":"TP-Link","A42BB0":"TP-Link","EC086B":"TP-Link","74DA38":"TP-Link",
+  "50C7BF":"TP-Link","F4F26D":"TP-Link","C025E9":"TP-Link","14CC20":"TP-Link","E894F6":"TP-Link","98DAC4":"TP-Link","B0BE76":"TP-Link","60E327":"TP-Link","8416F9":"TP-Link","30B5C2":"TP-Link","D807B6":"TP-Link","AC84C6":"TP-Link","54AF97":"TP-Link","286EDA":"TP-Link","74DA38":"TP-Link",
   "00E0FC":"Huawei","4846FB":"Huawei","70723C":"Huawei","8828B3":"Huawei","D46AA8":"Huawei","E0247F":"Huawei","F8E811":"Huawei","240995":"Huawei","54A51B":"Huawei","AC853D":"Huawei","04F938":"Huawei","346BD3":"Huawei","8038BC":"Huawei","C8D15E":"Huawei","F4C714":"Huawei",
-  "0019CB":"ZTE","002293":"ZTE","34E0CF":"ZTE","5422F8":"ZTE","74A78E":"ZTE","9C6F52":"ZTE","C864C7":"ZTE","DC028E":"ZTE","F86CE1":"ZTE","2C957F":"ZTE","4C16FC":"ZTE","84742A":"ZTE","B4B362":"ZTE","E01954":"ZTE",
+  "0019CB":"ZTE","002293":"ZTE","34E0CF":"ZTE","5422F8":"ZTE","74A78E":"ZTE","9C6F52":"ZTE","C864C7":"ZTE","DC028E":"ZTE","F86CE1":"ZTE","2C957F":"ZTE","4C16FC":"ZTE","84742A":"ZTE","B4B362":"ZTE","E01954":"ZTE","E0A1CE":"ZTE","B46142":"ZTE",
   "000C42":"MikroTik","4C5E0C":"MikroTik","6C3B6B":"MikroTik","B869F4":"MikroTik","CC2DE0":"MikroTik","D4CA6D":"MikroTik","E48D8C":"MikroTik","2CC81B":"MikroTik","744D28":"MikroTik","DC2C6E":"MikroTik","085531":"MikroTik","18FD74":"MikroTik","48A98A":"MikroTik","C4AD34":"MikroTik",
   "00156D":"Ubiquiti UniFi","002722":"Ubiquiti UniFi","0418D6":"Ubiquiti UniFi","18E829":"Ubiquiti UniFi","24A43C":"Ubiquiti UniFi","44D9E7":"Ubiquiti UniFi","687251":"Ubiquiti UniFi","7483C2":"Ubiquiti UniFi","788A20":"Ubiquiti UniFi","802AA8":"Ubiquiti UniFi","B4FBE4":"Ubiquiti UniFi","DC9FDB":"Ubiquiti UniFi","E063DA":"Ubiquiti UniFi","F09FC2":"Ubiquiti UniFi","FC2A54":"Ubiquiti UniFi",
   "0011D8":"Asus","001731":"Asus","04D4C4":"Asus","08606E":"Asus","10BF48":"Asus","14DDA9":"Asus","1C872C":"Asus","2C56DC":"Asus","3085A9":"Asus","38D547":"Asus","40B076":"Asus","50465D":"Asus","6045CB":"Asus","708BCD":"Asus","AC220B":"Asus","B06EBF":"Asus","D850E6":"Asus","F46D04":"Asus",
@@ -122,37 +326,99 @@ const OUI_DB = {
   "001A11":"Ruijie/Reyee","58696C":"Ruijie/Reyee","70A8E3":"Ruijie/Reyee","800588":"Ruijie/Reyee","C470AB":"Ruijie/Reyee","EC172F":"Ruijie/Reyee",
   "000AC2":"FiberHome","2008ED":"FiberHome","3891D5":"FiberHome","485702":"FiberHome","6813E2":"FiberHome","849FB5":"FiberHome","AC202E":"FiberHome","C850E9":"FiberHome","E4C146":"FiberHome",
   "04CF8C":"Xiaomi","14F65A":"Xiaomi","286C07":"Xiaomi","34CE00":"Xiaomi","50642B":"Xiaomi","640980":"Xiaomi","7811DC":"Xiaomi","8CBEBE":"Xiaomi","9C99A0":"Xiaomi","B0E235":"Xiaomi","D4970B":"Xiaomi","F8A45F":"Xiaomi",
-  "000625":"Linksys","0014BF":"Linksys","001839":"Linksys","001A70":"Linksys","002129":"Linksys","20AA4B":"Linksys","586D8F":"Linksys","687F74":"Linksys","C05627":"Linksys",
   "048D38":"Totolink","784476":"Totolink","F42853":"Totolink",
-  "18D6C7":"Mercusys","30DE4B":"Mercusys","482254":"Mercusys","9C216A":"Mercusys","C006C3":"Mercusys",
-  "000B86":"Aruba/HPE","001A1E":"Aruba/HPE","186472":"Aruba/HPE","204C03":"Aruba/HPE","40E3D6":"Aruba/HPE","6CF37F":"Aruba/HPE","94B40F":"Aruba/HPE","D8C7C8":"Aruba/HPE"
+  "18D6C7":"Mercusys","30DE4B":"Mercusys","482254":"Mercusys","9C216A":"Mercusys","C006C3":"Mercusys"
 };
 
-let lastPayload = null;
+let telemetry = null;
 let autoScan = true;
 let targetBssid = null;
 let signalHistory = [];
 let beepEnabled = false;
 let audioCtx = null;
 let mappingLogs = [];
+let wifiVault = [];
+let revealedVaultIdx = {};
+let gnssFilter = "ALL";
+let zeroRoll = 0, zeroPitch = 0;
+let curRoll = 0, curPitch = 0, curYaw = 0;
 
+// Muat Brankas Sandi Wi-Fi saat halaman siap
+window.addEventListener("DOMContentLoaded", () => {
+  try {
+    if (window.AndroidBridge && window.AndroidBridge.loadVault) {
+      wifiVault = JSON.parse(window.AndroidBridge.loadVault() || "[]");
+    } else {
+      wifiVault = JSON.parse(localStorage.getItem("wifi_vault_v1") || "[]");
+    }
+  } catch (e) { wifiVault = []; }
+  renderVault();
+});
+
+function persistVault() {
+  const str = JSON.stringify(wifiVault);
+  try {
+    if (window.AndroidBridge && window.AndroidBridge.saveVault) {
+      window.AndroidBridge.saveVault(str);
+    }
+    localStorage.setItem("wifi_vault_v1", str);
+  } catch (e) {}
+  renderVault();
+}
+
+function switchTab(tabId, btn) {
+  document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+  document.getElementById("page-" + tabId).classList.add("active");
+  btn.classList.add("active");
+  if (telemetry) {
+    if (tabId === "gnss") renderGnss();
+    if (tabId === "starlink") renderStarlink();
+    if (tabId === "level") renderElevation();
+    if (tabId === "cell") renderCell();
+  }
+}
+
+window.onTelemetryData = function(data) {
+  telemetry = data;
+  // Otomatis catat router yang sedang terhubung ke Brankas Wi-Fi
+  if (data.wifi && data.wifi.connectedBssid && data.wifi.connectedBssid !== "02:00:00:00:00:00") {
+    const bssid = data.wifi.connectedBssid;
+    const ssid = data.wifi.connectedSsid || "[Hidden SSID]";
+    const foundNet = (data.wifi.networks || []).find(n => n.bssid === bssid);
+    const sec = foundNet ? parseSecurity(foundNet.sec) : "WPA2";
+    const existing = wifiVault.find(v => v.bssid === bssid);
+    const nowStr = new Date().toLocaleString("id-ID");
+    if (!existing) {
+      wifiVault.unshift({ ssid: ssid, bssid: bssid, vendor: detectVendor(bssid), sec: sec, pass: "", lastSeen: nowStr });
+      persistVault();
+    } else {
+      existing.lastSeen = nowStr;
+      if (ssid && ssid !== "[Hidden SSID]") existing.ssid = ssid;
+    }
+  }
+
+  renderWifi();
+  renderGnss();
+  renderStarlink();
+  renderElevation();
+  renderCell();
+};
+
+// ==================== MODUL 1: WI-FI RADAR & VAULT ====================
 function detectVendor(bssid) {
   if (!bssid || bssid.length < 8) return "Unknown Device";
   const clean = bssid.replace(/:/g, "").toUpperCase();
   const prefix = clean.substring(0, 6);
   if (OUI_DB[prefix]) return OUI_DB[prefix];
-  const secondChar = clean.charAt(1);
-  if (["2", "6", "A", "E"].includes(secondChar)) {
-    return "Hotspot HP / Randomized MAC";
-  }
+  if (["2", "6", "A", "E"].includes(clean.charAt(1))) return "Hotspot HP / Randomized MAC";
   return "Router / AP (" + bssid.substring(0, 8) + ")";
 }
 
-function calcDistance(rssi, freqMhz) {
+function calcWifiDistance(rssi, freqMhz) {
   const n = parseFloat(document.getElementById("envFactor").value) || 2.7;
   const exp = (27.55 - (20 * Math.log10(freqMhz)) + Math.abs(rssi)) / (10 * n);
-  const meters = Math.pow(10, exp);
-  return Math.max(0.2, meters);
+  return Math.max(0.2, Math.pow(10, exp));
 }
 
 function freqToChannel(freq) {
@@ -161,10 +427,6 @@ function freqToChannel(freq) {
   if (freq >= 5180 && freq <= 5885) return Math.round((freq - 5000) / 5);
   if (freq >= 5955 && freq <= 7115) return Math.round((freq - 5950) / 5);
   return "?";
-}
-
-function widthLabel(code) {
-  return ["20 MHz", "40 MHz", "80 MHz", "160 MHz", "80+80 MHz"][code] || "20 MHz";
 }
 
 function parseSecurity(cap) {
@@ -187,67 +449,58 @@ function rssiQuality(rssi) {
   return { pct, color };
 }
 
-window.onWifiData = function(data) {
-  lastPayload = data;
-  reRender();
-};
-
-function reRender() {
-  if (!lastPayload) return;
+function renderWifi() {
+  if (!telemetry || !telemetry.wifi) return;
+  const w = telemetry.wifi;
   const bandFilter = document.getElementById("bandFilter").value;
-  const nets = (lastPayload.networks || []).filter(n => {
+  const nets = (w.networks || []).filter(n => {
     if (bandFilter === "2.4") return n.freq < 3000;
     if (bandFilter === "5") return n.freq >= 5000;
     return true;
   });
 
   document.getElementById("stCount").textContent = nets.length;
-  document.getElementById("stTx").textContent = (lastPayload.txSpeedMbps > 0) ? lastPayload.txSpeedMbps + " Mbps" : "-";
-  document.getElementById("stIp").textContent = lastPayload.localIp || "-";
-
-  if (nets.length > 0) {
-    const nearestDist = calcDistance(nets[0].rssi, nets[0].freq);
-    document.getElementById("stBest").textContent = nearestDist.toFixed(1) + "m";
-  } else {
-    document.getElementById("stBest").textContent = "-";
-  }
+  document.getElementById("stTx").textContent = (w.txSpeedMbps > 0) ? w.txSpeedMbps + " Mbps" : "-";
+  document.getElementById("stIp").textContent = w.localIp || "-";
+  document.getElementById("stBest").textContent = nets.length > 0 ? calcWifiDistance(nets[0].rssi, nets[0].freq).toFixed(1) + "m" : "-";
 
   if (targetBssid) {
-    const t = (lastPayload.networks || []).find(x => x.bssid === targetBssid);
+    const t = (w.networks || []).find(x => x.bssid === targetBssid);
     if (t) {
-      const dist = calcDistance(t.rssi, t.freq);
-      document.getElementById("targetTitle").textContent = (t.ssid || "[Hidden SSID]") + " • " + detectVendor(t.bssid);
+      const dist = calcWifiDistance(t.rssi, t.freq);
+      document.getElementById("targetTitle").textContent = (t.ssid || "[Hidden]") + " • " + detectVendor(t.bssid);
       document.getElementById("targetDist").textContent = dist.toFixed(2) + " meter";
       document.getElementById("targetDetail").textContent = `RSSI: ${t.rssi} dBm | Ch ${freqToChannel(t.freq)} (${t.freq} MHz) | ${parseSecurity(t.sec)}`;
       signalHistory.push(t.rssi);
       if (signalHistory.length > 40) signalHistory.shift();
-      drawChart();
+      drawWifiChart();
       if (beepEnabled) playGeigerBeep(t.rssi);
     }
   }
 
   const container = document.getElementById("networkList");
   if (nets.length === 0) {
-    container.innerHTML = `<div style="text-align:center;padding:25px;color:var(--muted);">Tidak ada router Wi-Fi terdeteksi pada filter ini. Pastikan GPS/Lokasi aktif.</div>`;
+    container.innerHTML = `<div style="text-align:center;padding:22px;color:var(--muted);">Tidak ada router terdeteksi. Pastikan tombol Lokasi/GPS HP aktif.</div>`;
     return;
   }
 
+  const widthArr = ["20 MHz", "40 MHz", "80 MHz", "160 MHz", "80+80 MHz"];
   let html = "";
   nets.forEach(n => {
-    const dist = calcDistance(n.rssi, n.freq);
+    const dist = calcWifiDistance(n.rssi, n.freq);
     const qual = rssiQuality(n.rssi);
     const vendor = detectVendor(n.bssid);
     const band = n.freq >= 5900 ? "6 GHz" : (n.freq >= 5000 ? "5 GHz" : "2.4 GHz");
-    const ch = freqToChannel(n.freq);
-    const sec = parseSecurity(n.sec);
-    const isConn = (n.bssid === lastPayload.connectedBssid);
+    const isConn = (n.bssid === w.connectedBssid);
+    const saved = wifiVault.find(v => v.bssid === n.bssid);
+    const hasPass = saved && saved.pass && saved.pass.length > 0;
 
     html += `
       <div class="card ${isConn ? 'connected' : ''}">
         <div class="card-top">
           <div>
-            <div class="ssid">${escapeHtml(n.ssid || "[Hidden Network]")} ${isConn ? '<span class="badge" style="color:var(--cyan);">TERHUBUNG</span>' : ''}</div>
-            <div class="vendor">${vendor} • <span style="color:var(--muted);font-weight:400;">${n.bssid}</span></div>
+            <div class="ssid">${esc(n.ssid || "[Hidden Network]")} ${isConn ? '<span class="badge" style="color:var(--cyan);">TERHUBUNG</span>' : ''} ${hasPass ? '<span class="badge" style="color:var(--yellow);">🔑 TERSIMPAN</span>' : ''}</div>
+            <div class="sub-txt">${vendor} • <span style="color:var(--muted);font-weight:400;">${n.bssid}</span></div>
           </div>
           <div class="dist-badge">
             <div class="dist-num" style="color:${qual.color};">${dist.toFixed(1)} m</div>
@@ -257,20 +510,101 @@ function reRender() {
         <div class="bar-bg"><div class="bar-fill" style="width:${qual.pct}%;background:${qual.color};"></div></div>
         <div class="meta-grid">
           <span>Band: <b>${band}</b></span>
-          <span>Ch: <b>${ch} (${widthLabel(n.width)})</b></span>
+          <span>Ch: <b>${freqToChannel(n.freq)} (${widthArr[n.width] || "20 MHz"})</b></span>
           <span>Freq: <b>${n.freq} MHz</b></span>
-          <span>Sec: <b>${sec}</b></span>
-          <span>Tx: <b>${isConn ? lastPayload.txSpeedMbps + ' Mbps' : 'N/A'}</b></span>
-          <span>Sinyal: <b>${qual.pct >= 70 ? 'Kuat' : (qual.pct >= 45 ? 'Sedang' : 'Lemah')}</b></span>
+          <span>Sec: <b>${parseSecurity(n.sec)}</b></span>
+          <span>Tx: <b>${isConn ? w.txSpeedMbps + ' Mbps' : 'N/A'}</b></span>
+          <span>Sandi: <b>${hasPass ? 'Ada di Brankas' : '-'}</b></span>
         </div>
         <div class="card-actions">
-          <span style="color:var(--muted);">Klik Lacak untuk radar jarak & grafik</span>
-          <button onclick="selectTarget('${n.bssid}')" style="border-color:var(--green);color:var(--green);">Lacak Router</button>
+          <button onclick="saveRouterPass('${n.bssid}', '${escAttr(n.ssid || "Hidden")}', '${parseSecurity(n.sec)}')" style="border-color:var(--yellow);color:var(--yellow);">🔑 ${hasPass ? 'Lihat/Edit Sandi' : 'Simpan Sandi'}</button>
+          <button onclick="selectTarget('${n.bssid}')" style="border-color:var(--green);color:var(--green);">Lacak Jarak</button>
         </div>
-      </div>
-    `;
+      </div>`;
   });
   container.innerHTML = html;
+}
+
+function saveRouterPass(bssid, ssid, sec) {
+  const existing = wifiVault.find(v => v.bssid === bssid);
+  const currentPass = existing ? existing.pass : "";
+  const newPass = prompt(`Masukkan / Edit Password Wi-Fi untuk:\n${ssid} (${bssid})`, currentPass);
+  if (newPass === null) return;
+  const nowStr = new Date().toLocaleString("id-ID");
+  if (existing) {
+    existing.pass = newPass;
+    existing.lastSeen = nowStr;
+  } else {
+    wifiVault.unshift({ ssid: ssid, bssid: bssid, vendor: detectVendor(bssid), sec: sec, pass: newPass, lastSeen: nowStr });
+  }
+  persistVault();
+  document.getElementById("vaultPanel").style.display = "block";
+}
+
+function addManualVault() {
+  const ssid = prompt("Nama Wi-Fi (SSID):");
+  if (!ssid) return;
+  const pass = prompt("Password Wi-Fi:");
+  if (pass === null) return;
+  wifiVault.unshift({ ssid: ssid, bssid: "MANUAL-" + Date.now().toString().slice(-4), vendor: "Input Manual", sec: "WPA2", pass: pass, lastSeen: new Date().toLocaleString("id-ID") });
+  persistVault();
+}
+
+function toggleVaultPanel() {
+  const p = document.getElementById("vaultPanel");
+  p.style.display = (p.style.display === "none") ? "block" : "none";
+  renderVault();
+}
+
+function renderVault() {
+  document.getElementById("vaultCount").textContent = wifiVault.length;
+  const list = document.getElementById("vaultList");
+  if (wifiVault.length === 0) {
+    list.innerHTML = `<div style="color:var(--muted);font-size:11px;padding:6px 0;">Belum ada riwayat router yang terhubung atau disimpan.</div>`;
+    return;
+  }
+  list.innerHTML = wifiVault.map((v, idx) => {
+    const shown = !!revealedVaultIdx[idx];
+    const passDisplay = v.pass ? (shown ? esc(v.pass) : "••••••••") : "<i style='color:var(--muted);'>(Belum diisi)</i>";
+    return `
+      <div class="vault-item">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div>
+            <b style="color:#fff;">${esc(v.ssid)}</b> <span class="badge">${v.sec}</span>
+            <div style="font-size:10px;color:var(--muted);">${v.vendor} • ${v.bssid} • ${v.lastSeen}</div>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;background:#090d12;padding:5px 8px;border-radius:5px;">
+          <span style="font-family:monospace;font-size:12px;color:var(--green);">${passDisplay}</span>
+          <div style="display:flex;gap:4px;">
+            <button onclick="toggleReveal(${idx})" style="padding:3px 7px;font-size:10.5px;">${shown ? 'Sembunyi' : '👁️ Lihat'}</button>
+            <button onclick="copyPass(${idx})" style="padding:3px 7px;font-size:10.5px;">📋 Salin</button>
+            <button onclick="saveRouterPass('${v.bssid}','${escAttr(v.ssid)}','${v.sec}')" style="padding:3px 7px;font-size:10.5px;">Edit</button>
+            <button onclick="deleteVault(${idx})" style="padding:3px 7px;font-size:10.5px;color:var(--red);">Hapus</button>
+          </div>
+        </div>
+      </div>`;
+  }).join("");
+}
+
+function toggleReveal(idx) { revealedVaultIdx[idx] = !revealedVaultIdx[idx]; renderVault(); }
+function copyPass(idx) {
+  const item = wifiVault[idx];
+  if (!item || !item.pass) { alert("Password belum diisi."); return; }
+  if (window.AndroidBridge) window.AndroidBridge.copyToClipboard("Password " + item.ssid, item.pass);
+}
+function deleteVault(idx) {
+  if (confirm("Hapus catatan router ini dari brankas?")) {
+    wifiVault.splice(idx, 1);
+    persistVault();
+  }
+}
+function openSysWifi() { if (window.AndroidBridge) window.AndroidBridge.openSystemWifiSettings(); }
+function exportVaultCsv() {
+  if (wifiVault.length === 0) return;
+  let csv = "SSID,BSSID,Merk,Keamanan,Password,Terakhir Terhubung\n";
+  wifiVault.forEach(v => { csv += `"${v.ssid}","${v.bssid}","${v.vendor}","${v.sec}","${v.pass}","${v.lastSeen}"\n`; });
+  if (window.AndroidBridge) window.AndroidBridge.saveFileToDownloads("wifi_password_vault", csv, "text/csv");
 }
 
 function selectTarget(bssid) {
@@ -278,117 +612,408 @@ function selectTarget(bssid) {
   signalHistory = [];
   document.getElementById("radarBox").classList.add("show");
   window.scrollTo({ top: 0, behavior: "smooth" });
-  reRender();
+  renderWifi();
 }
-
-function closeTarget() {
-  targetBssid = null;
-  document.getElementById("radarBox").classList.remove("show");
-}
-
-function drawChart() {
-  const canvas = document.getElementById("signalChart");
-  const ctx = canvas.getContext("2d");
-  const w = canvas.width, h = canvas.height;
-  ctx.clearRect(0, 0, w, h);
+function closeTarget() { targetBssid = null; document.getElementById("radarBox").classList.remove("show"); }
+function drawWifiChart() {
+  const c = document.getElementById("signalChart"), ctx = c.getContext("2d");
+  ctx.clearRect(0, 0, c.width, c.height);
   if (signalHistory.length < 2) return;
-
-  ctx.strokeStyle = "#00e676";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
+  ctx.strokeStyle = "#00e676"; ctx.lineWidth = 2; ctx.beginPath();
   signalHistory.forEach((val, idx) => {
-    const x = (idx / (signalHistory.length - 1)) * w;
-    const norm = Math.max(0, Math.min(1, (val + 100) / 70));
-    const y = h - (norm * (h - 10)) - 5;
-    if (idx === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
+    const x = (idx / (signalHistory.length - 1)) * c.width;
+    const y = c.height - (Math.max(0, Math.min(1, (val + 100) / 70)) * (c.height - 10)) - 5;
+    if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
   });
   ctx.stroke();
 }
-
 function toggleBeep() {
   beepEnabled = !beepEnabled;
   const btn = document.getElementById("btnBeep");
-  btn.textContent = beepEnabled ? "Audio Radar: ON" : "Audio Radar: OFF";
+  btn.textContent = beepEnabled ? "Audio: ON" : "Audio: OFF";
   btn.classList.toggle("active", beepEnabled);
-  if (beepEnabled && !audioCtx) {
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  }
+  if (beepEnabled && !audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 }
-
 function playGeigerBeep(rssi) {
   if (!audioCtx) return;
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
-  const freq = Math.max(300, Math.min(1400, 1400 + (rssi + 35) * 15));
-  osc.frequency.value = freq;
-  gain.gain.value = 0.08;
-  osc.connect(gain);
-  gain.connect(audioCtx.destination);
-  osc.start();
-  osc.stop(audioCtx.currentTime + 0.07);
+  const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+  osc.frequency.value = Math.max(300, Math.min(1400, 1400 + (rssi + 35) * 15));
+  gain.gain.value = 0.08; osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.start(); osc.stop(audioCtx.currentTime + 0.07);
 }
-
 function recordPoint() {
-  if (!lastPayload || !lastPayload.networks || lastPayload.networks.length === 0) {
-    alert("Belum ada data router terdeteksi.");
-    return;
-  }
-  const label = prompt("Nama titik lokasi (misal: Ruang Tamu / Sudut Kiri / Teras):", "Titik #" + (mappingLogs.length + 1));
+  if (!telemetry || !telemetry.wifi || !telemetry.wifi.networks.length) return;
+  const label = prompt("Nama titik lokasi:", "Titik #" + (mappingLogs.length + 1));
   if (!label) return;
-  const now = new Date().toLocaleTimeString();
-  const top = targetBssid
-    ? (lastPayload.networks.find(x => x.bssid === targetBssid) || lastPayload.networks[0])
-    : lastPayload.networks[0];
-
-  const dist = calcDistance(top.rssi, top.freq).toFixed(2);
-  mappingLogs.unshift({
-    time: now,
-    label: label,
-    ssid: top.ssid || "Hidden",
-    bssid: top.bssid,
-    vendor: detectVendor(top.bssid),
-    rssi: top.rssi,
-    freq: top.freq,
-    dist: dist
-  });
-
+  const top = targetBssid ? (telemetry.wifi.networks.find(x => x.bssid === targetBssid) || telemetry.wifi.networks[0]) : telemetry.wifi.networks[0];
+  mappingLogs.unshift({ time: new Date().toLocaleTimeString(), label, ssid: top.ssid || "Hidden", bssid: top.bssid, vendor: detectVendor(top.bssid), rssi: top.rssi, freq: top.freq, dist: calcWifiDistance(top.rssi, top.freq).toFixed(2) });
   document.getElementById("logCount").textContent = mappingLogs.length;
-  document.getElementById("logList").innerHTML = mappingLogs.map(item =>
-    `<div class="log-item"><b>[${item.time}] ${escapeHtml(item.label)}</b> — ${escapeHtml(item.ssid)} (${item.vendor}) | <b>${item.rssi} dBm</b> | Jarak: <b>${item.dist}m</b></div>`
-  ).join("");
+  document.getElementById("logList").innerHTML = mappingLogs.map(i => `<div style="padding:3px 0;border-bottom:1px solid #1b242f;"><b>[${i.time}] ${esc(i.label)}</b> — ${esc(i.ssid)} | <b>${i.rssi} dBm</b> | <b>${i.dist}m</b></div>`).join("");
+}
+function exportMappingCsv() {
+  if (!mappingLogs.length) return;
+  let csv = "Waktu,Titik,SSID,BSSID,Merk,RSSI,Freq,Jarak_m\n";
+  mappingLogs.forEach(r => { csv += `"${r.time}","${r.label}","${r.ssid}","${r.bssid}","${r.vendor}",${r.rssi},${r.freq},${r.dist}\n`; });
+  if (window.AndroidBridge) window.AndroidBridge.saveFileToDownloads("wifi_coverage_map", csv, "text/csv");
 }
 
-function exportCSV() {
-  if (mappingLogs.length === 0) {
-    alert("Catat minimal 1 titik terlebih dahulu.");
+// ==================== MODUL 2: GNSS MULTI-CONSTELLATION RADAR ====================
+const GNSS_META = {
+  1: { flag: "🇺🇸", name: "GPS (AS)", altKm: 20200 },
+  2: { flag: "🌐", name: "SBAS", altKm: 35786 },
+  3: { flag: "🇷🇺", name: "GLONASS (Rusia)", altKm: 19130 },
+  4: { flag: "🇯🇵", name: "QZSS (Jepang)", altKm: 35786 },
+  5: { flag: "🇨🇳", name: "BeiDou (China)", altKm: 21528 },
+  6: { flag: "🇪🇺", name: "Galileo (UE)", altKm: 23222 },
+  7: { flag: "🇮🇳", name: "NavIC (India)", altKm: 35786 }
+};
+
+function setGnssFilter(code, btn) {
+  gnssFilter = code;
+  document.querySelectorAll(".flag-btn").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  renderGnss();
+}
+
+function calcSatSlantRangeKm(type, svid, elevDeg) {
+  const meta = GNSS_META[type] || { altKm: 20200 };
+  let h = meta.altKm;
+  // BeiDou GEO/IGSO satelit PRN 1-5 & 59-62 berada di orbit 35.786 km
+  if (type === 5 && ((svid >= 1 && svid <= 5) || (svid >= 59 && svid <= 62))) h = 35786;
+  const Re = 6371.0;
+  const theta = Math.max(0, Math.min(90, elevDeg)) * Math.PI / 180.0;
+  const d = Math.sqrt(Math.pow(Re + h, 2) - Math.pow(Re * Math.cos(theta), 2)) - (Re * Math.sin(theta));
+  return d;
+}
+
+function renderGnss() {
+  if (!telemetry || !telemetry.gnss) return;
+  const g = telemetry.gnss;
+  const allSats = g.sats || [];
+  const filtered = allSats.filter(s => gnssFilter === "ALL" || String(s.type) === gnssFilter);
+
+  document.getElementById("gnssTotal").textContent = allSats.length;
+  document.getElementById("gnssFix").textContent = g.inFix || 0;
+
+  if (filtered.length > 0) {
+    const avgSnr = filtered.reduce((acc, s) => acc + s.cn0, 0) / filtered.length;
+    document.getElementById("gnssAvgSnr").textContent = avgSnr.toFixed(1);
+    let minKm = Infinity;
+    filtered.forEach(s => {
+      const km = calcSatSlantRangeKm(s.type, s.svid, s.elev);
+      if (km < minKm) minKm = km;
+    });
+    document.getElementById("gnssNearest").textContent = Math.round(minKm).toLocaleString("id-ID") + " km";
+  } else {
+    document.getElementById("gnssAvgSnr").textContent = "-";
+    document.getElementById("gnssNearest").textContent = "-";
+  }
+
+  drawSkyplot(filtered);
+
+  const list = document.getElementById("gnssList");
+  if (filtered.length === 0) {
+    list.innerHTML = `<div style="text-align:center;padding:20px;color:var(--muted);">Belum ada satelit pada filter ini. Posisikan HP di area terbuka/dekat jendela.</div>`;
     return;
   }
-  let csv = "Waktu,Titik Lokasi,SSID,BSSID,Merk Router,RSSI (dBm),Frekuensi (MHz),Estimasi Jarak (m)\n";
-  mappingLogs.forEach(r => {
-    csv += `"${r.time}","${r.label}","${r.ssid}","${r.bssid}","${r.vendor}",${r.rssi},${r.freq},${r.dist}\n`;
+
+  filtered.sort((a, b) => (b.used - a.used) || (b.cn0 - a.cn0));
+  list.innerHTML = filtered.map(s => {
+    const meta = GNSS_META[s.type] || { flag: "🛰️", name: "GNSS" };
+    const distKm = calcSatSlantRangeKm(s.type, s.svid, s.elev);
+    const distM = Math.round(distKm * 1000);
+    const snrPct = Math.min(100, Math.max(0, (s.cn0 / 50) * 100));
+    const color = s.used ? "var(--green)" : "var(--yellow)";
+    const bandTxt = s.freqMhz > 0 ? (s.freqMhz < 1300 ? `L5 (${s.freqMhz} MHz)` : `L1/E1/B1 (${s.freqMhz} MHz)`) : "L1 Standard";
+    return `
+      <div class="card" style="${s.used ? 'border-color:#1c5e3a;' : ''}">
+        <div class="card-top">
+          <div>
+            <div class="ssid">${meta.flag} ${meta.name} • PRN #${s.svid}</div>
+            <div class="sub-txt" style="color:${color};">${s.used ? '● TERKUNCI (IN-FIX)' : '○ TERLIHAT (VISIBLE)'} • <span style="color:var(--muted);">${bandTxt}</span></div>
+          </div>
+          <div class="dist-badge">
+            <div class="dist-num" style="color:var(--cyan);">${distKm.toFixed(1)} km</div>
+            <div class="rssi-num">${distM.toLocaleString("id-ID")} m</div>
+          </div>
+        </div>
+        <div class="bar-bg"><div class="bar-fill" style="width:${snrPct}%;background:${color};"></div></div>
+        <div class="meta-grid">
+          <span>Sinyal C/N0: <b>${s.cn0} dB-Hz</b></span>
+          <span>Elevasi: <b>${s.elev}°</b></span>
+          <span>Azimuth: <b>${s.azim}°</b></span>
+          <span>Ephemeris: <b>${s.eph ? 'Valid' : 'No'}</b></span>
+          <span>Almanac: <b>${s.alm ? 'Valid' : 'No'}</b></span>
+          <span>Status: <b>${s.used ? 'Digunakan' : 'Standby'}</b></span>
+        </div>
+      </div>`;
+  }).join("");
+}
+
+function drawSkyplot(sats) {
+  const c = document.getElementById("skyplotCanvas"), ctx = c.getContext("2d");
+  const w = c.width, h = c.height, cx = w / 2, cy = h / 2, R = (w / 2) - 18;
+  ctx.clearRect(0, 0, w, h);
+
+  // Lingkaran Elevasi (0°, 30°, 60°)
+  ctx.strokeStyle = "#22303f"; ctx.lineWidth = 1;
+  [1, 0.66, 0.33].forEach(scale => {
+    ctx.beginPath(); ctx.arc(cx, cy, R * scale, 0, Math.PI * 2); ctx.stroke();
   });
-  if (window.AndroidWifi && window.AndroidWifi.saveCsv) {
-    window.AndroidWifi.saveCsv(csv);
+  ctx.beginPath(); ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy); ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R); ctx.stroke();
+
+  ctx.fillStyle = "#8b9bb0"; ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center";
+  ctx.fillText("U (0°)", cx, 13); ctx.fillText("S", cx, h - 5); ctx.fillText("B", 10, cy + 4); ctx.fillText("T", w - 10, cy + 4);
+
+  sats.forEach(s => {
+    const r = R * (1 - (Math.max(0, Math.min(90, s.elev)) / 90));
+    const rad = (s.azim - 90) * Math.PI / 180;
+    const x = cx + r * Math.cos(rad);
+    const y = cy + r * Math.sin(rad);
+    ctx.fillStyle = s.used ? "#00e676" : "#ffea00";
+    ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.font = "9px sans-serif";
+    ctx.fillText(s.svid, x, y - 7);
+  });
+}
+
+// ==================== MODUL 3: STARLINK (SPACEX) SITE SURVEY ====================
+function renderStarlink() {
+  if (!telemetry) return;
+  const loc = telemetry.loc || {};
+  const gnss = telemetry.gnss || { sats: [], inFix: 0 };
+  const lat = loc.hasGps ? loc.lat : (loc.hasAgps ? loc.agpsLat : -7.5);
+  const hw = document.getElementById("slHardware").value;
+  const weatherFactor = parseFloat(document.getElementById("slWeather").value) || 1.0;
+  const routerPos = document.getElementById("slRouterPos").value;
+
+  // Hitung arah Dish Starlink berdasarkan Lintang Lokasi (Indonesia ~ -6° s/d -8° LS)
+  // Di ekuator / lintang selatan rendah, konstelasi LEO 53° memiliki kepadatan lintasan optimal ke arah Selatan-Tenggara (155°-180°) atau Utara-Timur Laut
+  const recAzim = lat < 0 ? 165 : 15;
+  const recTilt = Math.min(35, Math.max(12, Math.round(Math.abs(lat) + 10)));
+  document.getElementById("slAzim").textContent = recAzim + "° (" + (lat < 0 ? "Selatan" : "Utara") + ")";
+  document.getElementById("slTilt").textContent = recTilt + "°";
+
+  // Estimasi Sky Clearance (%) dari jumlah satelit GNSS in-fix & kekuatan C/N0 di atas elevasi 25°
+  const highSats = (gnss.sats || []).filter(s => s.elev >= 25 && s.cn0 >= 22);
+  let skyClearPct = Math.min(99, Math.max(18, Math.round((highSats.length / 14) * 100)));
+  if (!gnss.sats || gnss.sats.length === 0) skyClearPct = 50; // default indoor sebelum ke luar ruangan
+  document.getElementById("slSkyClear").textContent = skyClearPct + "%";
+
+  // Jarak miring satelit LEO Starlink (altitude 550 km, elevasi rata-rata 45°-75°)
+  const leoKm = Math.round(550 / Math.sin((40 + (skyClearPct * 0.45)) * Math.PI / 180));
+  document.getElementById("slLeoDist").textContent = leoKm + " km";
+  document.getElementById("slSlantRange").textContent = leoKm + " km (LEO Shell 550 km)";
+
+  // Kapasitas dasar perangkat Starlink
+  let baseDown = hw === "gen3" ? 240 : (hw === "gen2" ? 185 : 110);
+  let baseUp = hw === "gen3" ? 32 : (hw === "gen2" ? 24 : 15);
+  let routerFactor = routerPos === "open" ? 1.0 : (routerPos === "1wall" ? 0.72 : 0.42);
+  let skyFactor = skyClearPct / 100;
+
+  const estDown = Math.round(baseDown * skyFactor * weatherFactor * routerFactor);
+  const estUp = Math.max(2, Math.round(baseUp * skyFactor * weatherFactor * routerFactor));
+  const estPing = Math.round(28 + ((1 - skyFactor) * 35) + ((1 - weatherFactor) * 20));
+
+  document.getElementById("slDownSpeed").textContent = estDown + " Mbps";
+  document.getElementById("slUpSpeed").textContent = estUp + " Mbps";
+  document.getElementById("slPing").textContent = estPing + " ms";
+  document.getElementById("slRouterWifi").textContent = routerPos === "open" ? "5 GHz Penuh (-45 dBm)" : (routerPos === "1wall" ? "5 GHz Sedang (-66 dBm)" : "2.4 GHz / Mesh Disarankan (-78 dBm)");
+
+  const badge = document.getElementById("slQualityBadge");
+  const riskTxt = document.getElementById("slDropRisk");
+  const advice = document.getElementById("slAdvice");
+
+  if (skyClearPct >= 75) {
+    badge.textContent = "SANGAT LAYAK"; badge.style.color = "var(--green)";
+    riskTxt.textContent = "Rendah (< 1% Putus)"; riskTxt.style.color = "var(--green)";
+    advice.innerHTML = `<b>Rekomendasi Lokasi:</b> Area ini memiliki pandangan langit terbuka (${skyClearPct}%). Pasang tiang/dudukan Dish menghadap <b>${recAzim}° (${lat < 0 ? 'Selatan' : 'Utara'})</b> dengan kemiringan <b>${recTilt}°</b>. ${routerPos !== 'open' ? 'Tempatkan Router Starlink di ruang tengah terbuka atau tambahkan node Mesh agar kecepatan 5 GHz tidak terpotong dinding.' : 'Posisi router sudah ideal untuk menyebarkan sinyal 5 GHz secara maksimal.'}`;
+  } else if (skyClearPct >= 45) {
+    badge.textContent = "CUKUP / ADA HALANGAN"; badge.style.color = "var(--yellow)";
+    riskTxt.textContent = "Sedang (Potensi Jeda 3–8 dtk)"; riskTxt.style.color = "var(--yellow)";
+    advice.innerHTML = `<b>Catatan Lapangan:</b> Sebagian langit terhalang atap/pepohonan (${skyClearPct}% bebas). Naikkan tiang penyangga Dish minimal 1,5–2 meter lebih tinggi dari atap sekitar menghadap arah <b>${recAzim}°</b> agar koneksi stabil tanpa putus saat perpindahan satelit LEO.`;
+  } else {
+    badge.textContent = "TERHALANG / INDOOR"; badge.style.color = "var(--red)";
+    riskTxt.textContent = "Tinggi (Sering Putus)"; riskTxt.style.color = "var(--red)";
+    advice.innerHTML = `<b>Peringatan Penempatan:</b> Ponsel saat ini berada di dalam ruangan atau di bawah kanopi tertutup (${skyClearPct}% langit terlihat). Bawa HP ke titik atap/halaman terbuka di luar ruangan untuk membaca langit bebas halangan 100° sebelum menentukan titik bor dudukan Starlink.`;
   }
 }
 
-function manualScan() {
-  if (window.AndroidWifi) window.AndroidWifi.forceScan();
+// ==================== MODUL 4: ELEVASI, ROLL, PITCH & WATERPAS ====================
+window.onSensorTick = function(roll, pitch, yaw) {
+  curRoll = roll; curPitch = pitch; curYaw = yaw;
+  const r = roll - zeroRoll;
+  const p = pitch - zeroPitch;
+  document.getElementById("lvlRoll").textContent = r.toFixed(1) + "°";
+  document.getElementById("lvlPitch").textContent = p.toFixed(1) + "°";
+  document.getElementById("lvlYaw").textContent = Math.round(yaw) + "° " + degToCompass(yaw);
+
+  const isFlat = Math.abs(r) <= 0.6 && Math.abs(p) <= 0.6;
+  const st = document.getElementById("lvlStatus");
+  st.textContent = isFlat ? "RATA 0°" : "MIRING";
+  st.style.color = isFlat ? "var(--green)" : "var(--orange)";
+
+  drawLevelBubble(r, p, isFlat);
+};
+
+function calibrateZero() { zeroRoll = curRoll; zeroPitch = curPitch; }
+function resetCalibration() { zeroRoll = 0; zeroPitch = 0; }
+function degToCompass(d) {
+  const dirs = ["U", "TL", "T", "TG", "S", "BD", "B", "BL"];
+  return dirs[Math.round(d / 45) % 8];
 }
 
+function drawLevelBubble(roll, pitch, isFlat) {
+  const c = document.getElementById("levelCanvas"), ctx = c.getContext("2d");
+  const w = c.width, h = c.height, cx = w / 2, cy = h / 2, R = (w / 2) - 12;
+  ctx.clearRect(0, 0, w, h);
+
+  ctx.strokeStyle = "#22303f"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, R * 0.5, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, 18, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy); ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R); ctx.stroke();
+
+  // Posisi gelembung (maksimal 30 derajat ke tepi lingkaran)
+  const bx = cx + Math.max(-1, Math.min(1, roll / 30)) * (R - 16);
+  const by = cy - Math.max(-1, Math.min(1, pitch / 30)) * (R - 16);
+  ctx.fillStyle = isFlat ? "#00e676" : "#00b0ff";
+  ctx.beginPath(); ctx.arc(bx, by, 14, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke();
+}
+
+function renderElevation() {
+  if (!telemetry || !telemetry.loc) return;
+  const l = telemetry.loc;
+  document.getElementById("sensorListTxt").textContent = l.sensors || "Accelerometer";
+  if (l.hasGps) {
+    // Koreksi Geoid rata-rata wilayah Indonesia (~ +28m dari WGS84 ellipsoid ke mdpl)
+    const msl = l.gpsAlt - 28.0;
+    document.getElementById("altMsl").textContent = msl.toFixed(1) + " mdpl";
+    document.getElementById("altWgs").textContent = l.gpsAlt.toFixed(1) + " m";
+    document.getElementById("altVacc").textContent = l.vAcc > 0 ? "±" + l.vAcc.toFixed(1) + " m" : "N/A";
+    document.getElementById("altHacc").textContent = "±" + l.hAcc.toFixed(1) + " m";
+    document.getElementById("altCoord").textContent = `${l.lat}, ${l.lon}`;
+    document.getElementById("altSpeed").textContent = l.speedKmh.toFixed(1) + " km/j";
+  }
+  document.getElementById("altAgps").textContent = l.hasAgps ? (l.agpsAlt - 28.0).toFixed(1) + " mdpl" : "Menunggu A-GPS";
+  document.getElementById("altBaro").textContent = (l.baroAlt !== null) ? `${l.baroAlt.toFixed(1)} m (${l.baroHpa} hPa)` : "Tidak ada sensor";
+}
+
+// ==================== MODUL 5: BTS TOWER DISTANCE & TRAFFIC LOAD ====================
+function arfcnToFreq(gen, arfcn) {
+  if (arfcn <= 0 || arfcn === 2147483647) return { band: "Auto", freqMhz: 1800 };
+  if (gen === "4G LTE") {
+    if (arfcn <= 599) return { band: "B1 (2100 MHz)", freqMhz: 2140 };
+    if (arfcn >= 1200 && arfcn <= 1949) return { band: "B3 (1800 MHz)", freqMhz: 1840 };
+    if (arfcn >= 2400 && arfcn <= 2649) return { band: "B5 (850 MHz)", freqMhz: 880 };
+    if (arfcn >= 3450 && arfcn <= 3799) return { band: "B8 (900 MHz)", freqMhz: 945 };
+    if (arfcn >= 38650 && arfcn <= 39649) return { band: "B40 (2300 MHz)", freqMhz: 2350 };
+    return { band: "EARFCN " + arfcn, freqMhz: 1800 };
+  }
+  if (gen === "5G NR") return { band: "n40/n1/n3 (5G)", freqMhz: 2350 };
+  if (gen === "3G WCDMA") return { band: "U2100/U900", freqMhz: 2100 };
+  return { band: "GSM 900/1800", freqMhz: 900 };
+}
+
+function calcTowerDistance(c, freqMhz) {
+  // Prioritas 1: Timing Advance (TA) modem LTE (1 TA = 78.12 meter)
+  if (c.ta >= 0 && c.ta < 1282) {
+    const meters = Math.max(35, Math.round(c.ta * 78.12));
+    return { meters, method: `Timing Advance (TA=${c.ta})` };
+  }
+  // Prioritas 2: Model Path-Loss RF (RSRP + Frekuensi)
+  const rsrp = (c.rsrp < 0 && c.rsrp > -150) ? c.rsrp : c.dbm;
+  const exp = (27.55 - (20 * Math.log10(freqMhz)) + Math.abs(rsrp) - 36) / 28.0;
+  const meters = Math.max(50, Math.min(18000, Math.round(Math.pow(10, exp))));
+  return { meters, method: "Estimasi RF Path-Loss" };
+}
+
+function analyzeTowerTraffic(c) {
+  const rsrq = (c.rsrq < 0 && c.rsrq > -40) ? c.rsrq : null;
+  const sinr = (c.sinr > -30 && c.sinr < 50) ? c.sinr : null;
+
+  if (rsrq === null && sinr === null) {
+    return { label: "MODUL 3G/2G (NO RSRQ)", cls: "t-med", desc: "Modem hanya melaporkan daya sinyal dasar." };
+  }
+  if ((rsrq !== null && rsrq <= -14) || (sinr !== null && sinr <= 3)) {
+    return { label: "🔴 RAMAI / PADAT", cls: "t-high", desc: "Interferensi tinggi / banyak pengguna aktif di sektor BTS ini." };
+  }
+  if ((rsrq !== null && rsrq <= -10) || (sinr !== null && sinr <= 12)) {
+    return { label: "🟡 MODERAT (SEDANG)", cls: "t-med", desc: "Beban trafik BTS normal dengan interferensi menengah." };
+  }
+  return { label: "🟢 TIDAK RAMAI", cls: "t-low", desc: "Kanal bersih & trafik longgar, potensi kecepatan tinggi." };
+}
+
+function renderCell() {
+  if (!telemetry || !telemetry.cell) return;
+  const cells = telemetry.cell.cells || [];
+  const op = telemetry.cell.operator || "Operator";
+  document.getElementById("cellCount").textContent = cells.length;
+
+  const list = document.getElementById("cellList");
+  if (cells.length === 0) {
+    document.getElementById("cellGen").textContent = "-";
+    document.getElementById("cellDist").textContent = "-";
+    document.getElementById("cellRsrp").textContent = "-";
+    list.innerHTML = `<div style="text-align:center;padding:22px;color:var(--muted);">Data seluler kosong. Pastikan kartu SIM aktif & izin Lokasi/Telepon disetujui.</div>`;
+    return;
+  }
+
+  cells.sort((a, b) => (b.reg - a.reg) || (b.dbm - a.dbm));
+  const primary = cells[0];
+  const pBand = arfcnToFreq(primary.gen, primary.arfcn);
+  const pDist = calcTowerDistance(primary, pBand.freqMhz);
+
+  document.getElementById("cellGen").textContent = primary.gen;
+  document.getElementById("cellDist").textContent = pDist.meters >= 1000 ? (pDist.meters / 1000).toFixed(2) + " km" : pDist.meters + " m";
+  document.getElementById("cellRsrp").textContent = primary.dbm + " dBm";
+
+  list.innerHTML = cells.map(c => {
+    const bInfo = arfcnToFreq(c.gen, c.arfcn);
+    const distObj = calcTowerDistance(c, bInfo.freqMhz);
+    const distTxt = distObj.meters >= 1000 ? (distObj.meters / 1000).toFixed(2) + " km (" + distObj.meters + " m)" : distObj.meters + " meter";
+    const traffic = analyzeTowerTraffic(c);
+    const rsrqTxt = (c.rsrq < 0 && c.rsrq > -40) ? c.rsrq + " dB" : "N/A";
+    const sinrTxt = (c.sinr > -30 && c.sinr < 50) ? c.sinr + " dB" : "N/A";
+
+    return `
+      <div class="card ${c.reg ? 'connected' : ''}">
+        <div class="card-top">
+          <div>
+            <div class="ssid">${esc(op)} • ${c.gen} ${c.reg ? '<span class="badge" style="color:var(--cyan);">TERHUBUNG</span>' : '<span class="badge">TETANGGA</span>'}</div>
+            <div class="sub-txt">${bInfo.band} • CID: ${c.cid} • PCI: ${c.pci >= 0 ? c.pci : '-'}</div>
+          </div>
+          <span class="traffic-pill ${traffic.cls}">${traffic.label}</span>
+        </div>
+        <div style="margin:7px 0;padding:6px 8px;background:#0b1118;border-radius:6px;display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:11px;color:var(--muted);">Jarak ke Tower BTS (${distObj.method}):</span>
+          <strong style="color:var(--green);font-size:14px;">${distTxt}</strong>
+        </div>
+        <div class="meta-grid">
+          <span>RSRP/Daya: <b>${c.dbm} dBm</b></span>
+          <span>RSRQ: <b>${rsrqTxt}</b></span>
+          <span>SINR: <b>${sinrTxt}</b></span>
+          <span>TAC/LAC: <b>${c.tac >= 0 ? c.tac : '-'}</b></span>
+          <span>CQI: <b>${c.cqi >= 0 && c.cqi <= 15 ? c.cqi + '/15' : 'N/A'}</b></span>
+          <span>ARFCN: <b>${c.arfcn > 0 && c.arfcn < 2147483647 ? c.arfcn : '-'}</b></span>
+        </div>
+        <div style="font-size:10.5px;color:var(--muted);margin-top:5px;">${traffic.desc}</div>
+      </div>`;
+  }).join("");
+}
+
+function manualRefresh() { if (window.AndroidBridge) window.AndroidBridge.forceRefresh(); }
 function toggleAuto() {
   autoScan = !autoScan;
   const btn = document.getElementById("btnAuto");
   btn.textContent = autoScan ? "Live: ON" : "Live: PAUSE";
   btn.classList.toggle("active", autoScan);
   document.getElementById("scanDot").style.visibility = autoScan ? "visible" : "hidden";
-  if (window.AndroidWifi) window.AndroidWifi.setAutoScan(autoScan);
+  if (window.AndroidBridge) window.AndroidBridge.setAutoScan(autoScan);
 }
-
-function escapeHtml(str) {
-  return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
-}
+function esc(s) { return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m])); }
+function escAttr(s) { return String(s).replace(/'/g, "\\'").replace(/"/g, "&quot;"); }
 </script>
 </body>
 </html>
