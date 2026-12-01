@@ -86,7 +86,7 @@
   </div>
 </div>
 
-<!-- ==================== TAB 1: WI-FI RADAR + PASSWORD VAULT ==================== -->
+<!-- ==================== TAB 1: WI-FI RADAR + SPEKTRUM + PING + VAULT ==================== -->
 <div id="page-wifi" class="page active">
   <div class="stats-bar">
     <div class="stat-box"><div class="stat-val" id="stCount">0</div><div class="stat-lbl">Router</div></div>
@@ -107,7 +107,43 @@
       <option value="5">5 GHz</option>
     </select>
     <button id="btnBeep" onclick="toggleBeep()">Audio: OFF</button>
-    <button class="primary" onclick="toggleVaultPanel()">🔑 Brankas Sandi (<span id="vaultCount">0</span>)</button>
+    <button class="primary" onclick="toggleAnalyzerPanel()">📊 Kanal & Ping</button>
+    <button class="primary" onclick="toggleVaultPanel()">🔑 Brankas (<span id="vaultCount">0</span>)</button>
+  </div>
+
+  <!-- PANEL BARU: SPEKTRUM KANAL WI-FI & UJI PING/JITTER -->
+  <div class="card" id="analyzerPanel" style="border-color:var(--cyan);">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+      <strong style="color:var(--cyan);">📊 Spektrum Interferensi Kanal & Uji Ping</strong>
+      <div style="display:flex;gap:4px;">
+        <button id="btnSpecBand" onclick="toggleSpectrumBand()" style="padding:2px 7px;font-size:10.5px;border-color:var(--cyan);color:var(--cyan);">Band: 2.4 GHz</button>
+        <button onclick="toggleAnalyzerPanel()" style="padding:2px 7px;font-size:10.5px;">Tutup</button>
+      </div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;background:var(--card2);padding:5px 8px;border-radius:6px;font-size:11px;">
+      <span>Rekomendasi Kanal Sepi: <b id="bestChBadge" style="color:var(--green);">Ch 1 / 6 / 11</b></span>
+      <span id="chCongestStatus" class="badge" style="color:var(--green);">BERSIH</span>
+    </div>
+
+    <canvas id="spectrumCanvas" width="330" height="105" style="width:100%;height:105px;"></canvas>
+
+    <!-- UJI PING & JITTER REAL-TIME -->
+    <div style="background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:7px;margin-top:4px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+        <strong style="font-size:11.5px;color:#fff;">⚡ Uji Latensi Router & Internet</strong>
+        <button id="btnPingTest" class="primary" onclick="triggerPingDiag()" style="padding:3px 9px;font-size:11px;">▶ Tes Ping & Jitter</button>
+      </div>
+      <div class="meta-grid" style="grid-template-columns:repeat(4,1fr);text-align:center;">
+        <span>Gateway<br><b id="diagGw">-</b></span>
+        <span>Internet<br><b id="diagInet" style="color:var(--green);">-</b></span>
+        <span>Jitter<br><b id="diagJitter">-</b></span>
+        <span>Loss<br><b id="diagLoss">-</b></span>
+      </div>
+      <div id="diagSummary" style="font-size:10.5px;color:var(--muted);margin-top:4px;">
+        Ketuk <b>Tes Ping & Jitter</b> untuk mengukur respons router lokal & DNS 1.1.1.1.
+      </div>
+    </div>
   </div>
 
   <div class="card" id="vaultPanel" style="display:none;border-color:var(--yellow);">
@@ -292,7 +328,6 @@
     <div class="stat-box"><div class="stat-val" id="cellRsrp">-</div><div class="stat-lbl">RSRP/dBm</div></div>
   </div>
 
-  <!-- RADAR KOMPAS PENUNJUK ARAH BTS REAL-TIME -->
   <div class="card" style="border-color:var(--cyan);text-align:center;">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
       <strong style="color:var(--cyan);">🧭 Kompas Radar Arah Tower BTS</strong>
@@ -359,13 +394,14 @@ let revealedVaultIdx = {};
 let gnssFilter = "ALL";
 let zeroRoll = 0, zeroPitch = 0;
 let curRoll = 0, curPitch = 0, curYaw = 0;
+let spectrumBand = "2.4";
 
 // State Kompas BTS Real-Time
-let btsSweepBuckets = new Array(36).fill(null); // 36 sektor @ 10 derajat
-let btsLockMode = "SWEEP"; // SWEEP | MANUAL | GPS
+let btsSweepBuckets = new Array(36).fill(null);
+let btsLockMode = "SWEEP";
 let btsTargetBearing = null;
 let btsTargetDistMeters = 0;
-let btsPinnedGps = null; // { lat, lon, cid }
+let btsPinnedGps = null;
 let activePrimaryCid = "";
 let savedBtsBearings = {};
 
@@ -431,7 +467,7 @@ window.onTelemetryData = function(data) {
   renderCell();
 };
 
-// ==================== MODUL 1: WI-FI RADAR & VAULT ====================
+// ==================== MODUL 1: WI-FI RADAR, SPEKTRUM KANAL, PING & VAULT ====================
 function detectVendor(bssid) {
   if (!bssid || bssid.length < 8) return "Unknown Device";
   const clean = bssid.replace(/:/g, "").toUpperCase();
@@ -475,6 +511,192 @@ function rssiQuality(rssi) {
   return { pct, color };
 }
 
+function toggleAnalyzerPanel() {
+  const p = document.getElementById("analyzerPanel");
+  p.style.display = (p.style.display === "none") ? "block" : "none";
+  drawWifiSpectrum();
+}
+
+function toggleSpectrumBand() {
+  spectrumBand = (spectrumBand === "2.4") ? "5" : "2.4";
+  document.getElementById("btnSpecBand").textContent = "Band: " + spectrumBand + " GHz";
+  drawWifiSpectrum();
+}
+
+function drawWifiSpectrum() {
+  const c = document.getElementById("spectrumCanvas");
+  if (!c) return;
+  const ctx = c.getContext("2d");
+  const w = c.width, h = c.height;
+  ctx.clearRect(0, 0, w, h);
+
+  const allNets = (telemetry && telemetry.wifi && telemetry.wifi.networks) ? telemetry.wifi.networks : [];
+  const padL = 16, padR = 16, baseY = h - 18, topY = 14;
+
+  // Garis baseline & grid dBm
+  ctx.strokeStyle = "#1e2a38";
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(padL, baseY); ctx.lineTo(w - padR, baseY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(padL, (baseY + topY) / 2); ctx.lineTo(w - padR, (baseY + topY) / 2); ctx.stroke();
+
+  const palette = ["#00e676", "#00b0ff", "#ffea00", "#ff9100", "#b388ff", "#ff5252", "#1de9b6"];
+
+  if (spectrumBand === "2.4") {
+    const nets24 = allNets.filter(n => n.freq >= 2400 && n.freq <= 2500);
+    // Label Kanal 1..13
+    ctx.font = "9px sans-serif";
+    ctx.textAlign = "center";
+    for (let ch = 1; ch <= 13; ch++) {
+      const x = padL + ((ch - 1) / 12) * (w - padL - padR);
+      const isNonOverlap = (ch === 1 || ch === 6 || ch === 11);
+      ctx.fillStyle = isNonOverlap ? "#00b0ff" : "#5c6f84";
+      ctx.fillText(ch, x, h - 5);
+    }
+
+    // Hitung kepadatan kanal 1, 6, 11
+    const loadScore = { 1: 0, 6: 0, 11: 0 };
+    nets24.forEach((n, idx) => {
+      const ch = freqToChannel(n.freq);
+      if (typeof ch !== "number") return;
+      const halfSpan = (n.width === 1) ? 4 : 2; // 40MHz = +-4 ch, 20MHz = +-2 ch
+      const normH = Math.max(0.15, Math.min(1.0, (n.rssi + 100) / 65));
+      const peakY = baseY - normH * (baseY - topY);
+      const cx = padL + ((ch - 1) / 12) * (w - padL - padR);
+      const spanPx = (halfSpan / 12) * (w - padL - padR);
+      const col = palette[idx % palette.length];
+
+      ctx.beginPath();
+      ctx.moveTo(cx - spanPx, baseY);
+      ctx.quadraticCurveTo(cx, peakY - (baseY - peakY) * 0.65, cx + spanPx, baseY);
+      ctx.fillStyle = col + "26";
+      ctx.fill();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      ctx.fillStyle = "#fff";
+      ctx.font = "8.5px sans-serif";
+      const shortName = (n.ssid || "Hidden").substring(0, 10);
+      ctx.fillText(shortName, cx, Math.max(10, peakY + 6));
+
+      [1, 6, 11].forEach(refCh => {
+        const diff = Math.abs(ch - refCh);
+        if (diff <= halfSpan + 1) {
+          loadScore[refCh] += Math.max(5, (n.rssi + 105) * (1 - diff / (halfSpan + 2)));
+        }
+      });
+    });
+
+    const sortedCh = [1, 6, 11].sort((a, b) => loadScore[a] - loadScore[b]);
+    const bestCh = sortedCh[0];
+    document.getElementById("bestChBadge").textContent = `Kanal ${bestCh} (2.4 GHz)`;
+    const stEl = document.getElementById("chCongestStatus");
+    if (nets24.length <= 2) {
+      stEl.textContent = "SEPI / BERSIH"; stEl.style.color = "var(--green)";
+    } else if (nets24.length <= 5) {
+      stEl.textContent = "MODERAT (" + nets24.length + " AP)"; stEl.style.color = "var(--yellow)";
+    } else {
+      stEl.textContent = "PADAT (" + nets24.length + " AP)"; stEl.style.color = "var(--red)";
+    }
+  } else {
+    const nets5 = allNets.filter(n => n.freq >= 5000);
+    const chList = [36, 40, 44, 48, 52, 56, 60, 64, 100, 116, 132, 149, 153, 157, 161, 165];
+    ctx.font = "8.5px sans-serif";
+    ctx.textAlign = "center";
+    chList.forEach((ch, i) => {
+      if (i % 2 === 0) {
+        const x = padL + (i / (chList.length - 1)) * (w - padL - padR);
+        ctx.fillStyle = "#8b9bb0";
+        ctx.fillText(ch, x, h - 5);
+      }
+    });
+
+    const usedCh5 = new Set();
+    nets5.forEach((n, idx) => {
+      const ch = freqToChannel(n.freq);
+      usedCh5.add(ch);
+      let posIdx = chList.indexOf(ch);
+      if (posIdx < 0) posIdx = Math.max(0, Math.min(chList.length - 1, Math.round((ch - 36) / 8)));
+      const cx = padL + (posIdx / (chList.length - 1)) * (w - padL - padR);
+      const normH = Math.max(0.15, Math.min(1.0, (n.rssi + 100) / 65));
+      const peakY = baseY - normH * (baseY - topY);
+      const col = palette[idx % palette.length];
+
+      ctx.beginPath();
+      ctx.moveTo(cx - 14, baseY);
+      ctx.quadraticCurveTo(cx, peakY - (baseY - peakY) * 0.65, cx + 14, baseY);
+      ctx.fillStyle = col + "26";
+      ctx.fill();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      ctx.fillStyle = "#fff";
+      ctx.fillText((n.ssid || "5G").substring(0, 9), cx, Math.max(10, peakY + 6));
+    });
+
+    const free5 = [36, 44, 149, 157].find(c => !usedCh5.has(c)) || 149;
+    document.getElementById("bestChBadge").textContent = `Kanal ${free5} (5 GHz)`;
+    const stEl = document.getElementById("chCongestStatus");
+    stEl.textContent = nets5.length === 0 ? "KOSONG / BERSIH" : `${nets5.length} AP 5GHz`;
+    stEl.style.color = nets5.length <= 2 ? "var(--green)" : "var(--yellow)";
+  }
+}
+
+function triggerPingDiag() {
+  const btn = document.getElementById("btnPingTest");
+  btn.textContent = "⏳ Menguji...";
+  btn.disabled = true;
+  document.getElementById("diagSummary").textContent = "Mengirim 5 paket uji latensi ke Router Gateway & DNS 1.1.1.1...";
+  if (window.AndroidBridge && window.AndroidBridge.runNetworkDiag) {
+    window.AndroidBridge.runNetworkDiag();
+  } else {
+    btn.textContent = "▶ Tes Ping & Jitter";
+    btn.disabled = false;
+  }
+}
+
+window.onNetworkDiagResult = function(res) {
+  const btn = document.getElementById("btnPingTest");
+  btn.textContent = "▶ Tes Ping & Jitter";
+  btn.disabled = false;
+
+  const gwEl = document.getElementById("diagGw");
+  const inetEl = document.getElementById("diagInet");
+  const jitEl = document.getElementById("diagJitter");
+  const lossEl = document.getElementById("diagLoss");
+  const sumEl = document.getElementById("diagSummary");
+
+  if (res.noPerm) {
+    sumEl.innerHTML = `<span style="color:var(--orange);">Izin INTERNET belum aktif di AndroidManifest.xml.</span>`;
+    return;
+  }
+
+  gwEl.textContent = res.gwMs >= 0 ? res.gwMs.toFixed(1) + " ms" : "N/A";
+  lossEl.textContent = res.lossPct + "%";
+  lossEl.style.color = res.lossPct === 0 ? "var(--green)" : (res.lossPct <= 20 ? "var(--yellow)" : "var(--red)");
+
+  if (res.ok && res.inetMs >= 0) {
+    inetEl.textContent = res.inetMs.toFixed(1) + " ms";
+    jitEl.textContent = res.jitterMs.toFixed(1) + " ms";
+    if (res.inetMs <= 45 && res.jitterMs <= 12 && res.lossPct === 0) {
+      inetEl.style.color = "var(--green)";
+      sumEl.innerHTML = `<span style="color:var(--green);">● Koneksi Sangat Stabil:</span> Latensi rendah & bebas packet loss. Ideal untuk gaming, video call HD, dan streaming.`;
+    } else if (res.inetMs <= 110 && res.lossPct <= 20) {
+      inetEl.style.color = "var(--yellow)";
+      sumEl.innerHTML = `<span style="color:var(--yellow);">● Koneksi Cukup Stabil:</span> Browsing & streaming lancar, terdapat sedikit variasi jitter (${res.jitterMs.toFixed(1)} ms).`;
+    } else {
+      inetEl.style.color = "var(--red)";
+      sumEl.innerHTML = `<span style="color:var(--red);">● Latensi Tinggi / Padat:</span> Jalur internet sedang sibuk atau sinyal Wi-Fi terganggu interferensi.`;
+    }
+  } else {
+    inetEl.textContent = "Offline";
+    inetEl.style.color = "var(--red)";
+    jitEl.textContent = "-";
+    sumEl.innerHTML = `<span style="color:var(--red);">Tidak ada akses internet</span> (hanya terhubung lokal ke gateway ${res.gwIp}).`;
+  }
+};
+
 function renderWifi() {
   if (!telemetry || !telemetry.wifi) return;
   const w = telemetry.wifi;
@@ -489,6 +711,8 @@ function renderWifi() {
   document.getElementById("stTx").textContent = (w.txSpeedMbps > 0) ? w.txSpeedMbps + " Mbps" : "-";
   document.getElementById("stIp").textContent = w.localIp || "-";
   document.getElementById("stBest").textContent = nets.length > 0 ? calcWifiDistance(nets[0].rssi, nets[0].freq).toFixed(1) + "m" : "-";
+
+  drawWifiSpectrum();
 
   if (targetBssid) {
     const t = (w.networks || []).find(x => x.bssid === targetBssid);
@@ -872,8 +1096,6 @@ window.onSensorTick = function(roll, pitch, yaw) {
   st.style.color = isFlat ? "var(--green)" : "var(--orange)";
 
   drawLevelBubble(r, p, isFlat);
-
-  // Perbarui Kompas BTS secara real-time setiap sensor berputar
   recordBtsCompassSample();
   drawBtsCompass();
 };
@@ -938,7 +1160,6 @@ function arfcnToFreq(gen, arfcn) {
 }
 
 function calcTowerDistance(c, freqMhz) {
-  // Gunakan Timing Advance hanya pada sel yang sedang terhubung aktif (reg === true)
   if (c.reg && c.ta >= 0 && c.ta < 1282) {
     const meters = Math.max(35, Math.round(c.ta * 78.12));
     return { meters, method: `Timing Advance (TA=${c.ta})` };
@@ -984,7 +1205,7 @@ function recordBtsCompassSample() {
   if (!p) return;
   const idx = Math.floor((((curYaw % 360) + 360) % 360) / 10) % 36;
   const sinrBonus = (p.sinr > -30 && p.sinr < 50) ? (p.sinr * 0.4) : 0;
-  const score = p.dbm + sinrBonus; // Makin mendekati 0 = sinyal & kualitas makin kuat
+  const score = p.dbm + sinrBonus;
 
   if (btsSweepBuckets[idx] === null) {
     btsSweepBuckets[idx] = score;
@@ -1043,7 +1264,6 @@ function pinBtsGps() {
   }
   const bearing = (btsTargetBearing !== null) ? btsTargetBearing : Math.round(((curYaw % 360) + 360) % 360);
   const distM = btsTargetDistMeters > 0 ? btsTargetDistMeters : 500;
-  // Hitung estimasi koordinat menara dari GPS saat ini + jarak + arah kompas
   const R = 6371000;
   const brng = bearing * Math.PI / 180;
   const lat1 = loc.lat * Math.PI / 180;
@@ -1092,7 +1312,6 @@ function drawBtsCompass() {
 
   const heading = ((curYaw % 360) + 360) % 360;
 
-  // 1. Garis Patokan Depan Ponsel (Atas Layar = 12 Jam)
   ctx.strokeStyle = "#ffffff";
   ctx.lineWidth = 2;
   ctx.beginPath();
@@ -1100,12 +1319,10 @@ function drawBtsCompass() {
   ctx.lineTo(cx, cy - R + 4);
   ctx.stroke();
 
-  // 2. Cincin Kompas Berputar Mengikuti Arah Hadap HP
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate((-heading) * Math.PI / 180);
 
-  // Gambar Heatmap Kekuatan Sinyal 360° per 10°
   let validVals = btsSweepBuckets.filter(v => v !== null);
   let minV = validVals.length ? Math.min(...validVals) : -115;
   let maxV = validVals.length ? Math.max(...validVals) : -75;
@@ -1129,7 +1346,6 @@ function drawBtsCompass() {
     ctx.stroke();
   }
 
-  // Lingkaran Skala Derajat Kompas
   ctx.strokeStyle = "#263647";
   ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.stroke();
@@ -1148,7 +1364,6 @@ function drawBtsCompass() {
     ctx.stroke();
   }
 
-  // Label Mata Angin (U, T, S, B)
   ctx.font = "bold 12px sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -1157,12 +1372,10 @@ function drawBtsCompass() {
   ctx.fillStyle = "#cfd8dc"; ctx.fillText("S", 0, R - 17);
   ctx.fillStyle = "#cfd8dc"; ctx.fillText("B", -(R - 17), 0);
 
-  // 3. Jarum Panah Penunjuk Arah Tower BTS
   if (btsTargetBearing !== null) {
     ctx.save();
     ctx.rotate(btsTargetBearing * Math.PI / 180);
 
-    // Garis Pancaran Sinyal ke Tower
     ctx.strokeStyle = "#00e676";
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -1170,7 +1383,6 @@ function drawBtsCompass() {
     ctx.lineTo(0, -(R - 28));
     ctx.stroke();
 
-    // Kepala Panah Tajam di Ujung Arah BTS
     ctx.fillStyle = "#00e676";
     ctx.beginPath();
     ctx.moveTo(0, -(R - 12));
@@ -1179,7 +1391,6 @@ function drawBtsCompass() {
     ctx.closePath();
     ctx.fill();
 
-    // Ikon Menara BTS di Ujung Lingkaran
     ctx.fillStyle = "#00b0ff";
     ctx.beginPath();
     ctx.arc(0, -(R - 6), 5, 0, Math.PI * 2);
@@ -1189,7 +1400,6 @@ function drawBtsCompass() {
   }
   ctx.restore();
 
-  // 4. Lingkaran Pusat: Jarak Real-Time & Arah BTS
   ctx.fillStyle = "#0b1118";
   ctx.beginPath(); ctx.arc(cx, cy, 44, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = "#00b0ff"; ctx.lineWidth = 1.5; ctx.stroke();
@@ -1207,7 +1417,6 @@ function drawBtsCompass() {
   const brngLabel = btsTargetBearing !== null ? `${btsTargetBearing}° ${degToCompass(btsTargetBearing)}` : "PUTAR 360°";
   ctx.fillText(brngLabel, cx, cy + 13);
 
-  // Perbarui Teks Panduan Putar Kiri / Kanan
   const guideEl = document.getElementById("btsTurnGuide");
   const subEl = document.getElementById("btsCompassSub");
   const bearingTopEl = document.getElementById("cellBearingTxt");
@@ -1233,7 +1442,6 @@ function renderCell() {
   const rawCells = telemetry.cell.cells || [];
   const op = telemetry.cell.operator || "Operator";
 
-  // Gabungkan/hapus duplikasi sel ganda dengan CID + PCI + Status sama
   const uniqueMap = {};
   rawCells.forEach(c => {
     const key = `${c.gen}_${c.cid}_${c.pci}_${c.reg}`;
