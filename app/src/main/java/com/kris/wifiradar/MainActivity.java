@@ -20,7 +20,9 @@ import android.location.GnssStatus;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
+import android.net.ConnectivityManager;
 import android.net.DhcpInfo;
+import android.net.NetworkInfo;
 import android.net.Uri;
 import android.net.wifi.ScanResult;
 import android.net.wifi.WifiInfo;
@@ -53,15 +55,19 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.Executor;
@@ -73,26 +79,40 @@ public class MainActivity extends Activity implements SensorEventListener {
     private LocationManager locationManager;
     private SensorManager sensorManager;
     private TelephonyManager telephonyManager;
+    private ConnectivityManager connectivityManager;
     private SharedPreferences prefs;
 
     private Handler mainHandler;
     private boolean isScanning = true;
-    private static final int PERMISSION_REQUEST_CODE = 102;
+    private static final int PERMISSION_REQUEST_CODE = 103;
     private static final int SCAN_INTERVAL_MS = 1500;
 
     // Sensor state
     private float[] accelVals = new float[3];
+    private float[] gravityFilter = new float[]{0f, 0f, 9.81f};
     private float[] magnetVals = new float[3];
     private boolean hasAccel = false;
     private boolean hasMagnet = false;
     private boolean hasRotVec = false;
+    private boolean hasLinearAccel = false;
+    private boolean hasHwStepCounter = false;
+
     private float rollDeg = 0f;
     private float pitchDeg = 0f;
     private float azimuthDeg = 0f;
+    private float linearAccelMs2 = 0f;
+    private float totalGForce = 1.0f;
     private float baroPressureHpa = -1f;
     private float baroAltMeters = Float.NaN;
     private long lastSensorPushMs = 0L;
     private String activeSensorsStr = "";
+
+    // Pedometer state
+    private long lastHwStepTotal = -1L;
+    private long sessionSteps = 0L;
+    private long lastAccelStepTimeMs = 0L;
+    private double prevAccelMag = 9.81;
+    private boolean accelPeakArmed = false;
 
     // Location, GNSS & Cell cache
     private Location lastGpsLocation = null;
@@ -191,6 +211,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
         sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         telephonyManager = (TelephonyManager) getSystemService(Context.TELEPHONY_SERVICE);
+        connectivityManager = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
         mainHandler = new Handler(Looper.getMainLooper());
 
         detectAvailableSensors();
@@ -216,6 +237,14 @@ public class MainActivity extends Activity implements SensorEventListener {
     private void detectAvailableSensors() {
         if (sensorManager == null) return;
         List<String> names = new ArrayList<>();
+        if (sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) != null) {
+            hasHwStepCounter = true;
+            names.add("StepCounter");
+        }
+        if (sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION) != null) {
+            hasLinearAccel = true;
+            names.add("LinearAccel");
+        }
         if (sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) != null) names.add("RotationVector");
         if (sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null) names.add("Gyroscope");
         if (sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null) names.add("Accelerometer");
@@ -240,6 +269,9 @@ public class MainActivity extends Activity implements SensorEventListener {
             }
             if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
                 perms.add(Manifest.permission.READ_PHONE_STATE);
+            }
+            if (Build.VERSION.SDK_INT >= 29 && checkSelfPermission(Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) {
+                perms.add(Manifest.permission.ACTIVITY_RECOGNITION);
             }
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED) {
                 perms.add(Manifest.permission.NEARBY_WIFI_DEVICES);
@@ -266,7 +298,7 @@ public class MainActivity extends Activity implements SensorEventListener {
                 triggerWifiScan();
                 requestFreshCellInfo();
             } else {
-                Toast.makeText(this, "Izin Lokasi diperlukan untuk Wi-Fi, GNSS, dan BTS.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Izin Lokasi diperlukan untuk Wi-Fi, GNSS, BTS, dan Pedometer.", Toast.LENGTH_LONG).show();
             }
         }
     }
@@ -292,7 +324,7 @@ public class MainActivity extends Activity implements SensorEventListener {
 
         try {
             if (gpsOn) {
-                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1200, 0f, locationListener, Looper.getMainLooper());
+                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000, 0f, locationListener, Looper.getMainLooper());
                 Location last = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
                 if (last != null) lastGpsLocation = last;
             }
@@ -334,6 +366,54 @@ public class MainActivity extends Activity implements SensorEventListener {
         if (ipAddr == 0) return "-";
         return String.format(Locale.US, "%d.%d.%d.%d",
                 (ipAddr & 0xff), (ipAddr >> 8 & 0xff), (ipAddr >> 16 & 0xff), (ipAddr >> 24 & 0xff));
+    }
+
+    @SuppressWarnings("deprecation")
+    private String getNetworkModeInfo() {
+        try {
+            if (connectivityManager != null) {
+                NetworkInfo ni = connectivityManager.getActiveNetworkInfo();
+                if (ni != null && ni.isConnected()) {
+                    String typeName = ni.getTypeName();
+                    return "{\"online\":true,\"netType\":\"" + escapeJson(typeName) + "\"}";
+                }
+            }
+        } catch (Exception ignored) {}
+        return "{\"online\":false,\"netType\":\"OFFLINE\"}";
+    }
+
+    private synchronized void recordStepsIncrement(int delta) {
+        if (delta <= 0) return;
+        sessionSteps += delta;
+        try {
+            Date now = new Date();
+            String hourKey = new SimpleDateFormat("yyyy-MM-dd HH:00", Locale.US).format(now);
+            String dayKey = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now);
+            String monthKey = new SimpleDateFormat("yyyy-MM", Locale.US).format(now);
+            String yearKey = new SimpleDateFormat("yyyy", Locale.US).format(now);
+
+            String raw = prefs.getString("pedo_history_v1", "{\"hours\":{},\"days\":{},\"months\":{},\"years\":{},\"totalAllTime\":0}");
+            JSONObject root = new JSONObject(raw);
+
+            JSONObject hours = root.optJSONObject("hours");
+            if (hours == null) { hours = new JSONObject(); root.put("hours", hours); }
+            hours.put(hourKey, hours.optLong(hourKey, 0L) + delta);
+
+            JSONObject days = root.optJSONObject("days");
+            if (days == null) { days = new JSONObject(); root.put("days", days); }
+            days.put(dayKey, days.optLong(dayKey, 0L) + delta);
+
+            JSONObject months = root.optJSONObject("months");
+            if (months == null) { months = new JSONObject(); root.put("months", months); }
+            months.put(monthKey, months.optLong(monthKey, 0L) + delta);
+
+            JSONObject years = root.optJSONObject("years");
+            if (years == null) { years = new JSONObject(); root.put("years", years); }
+            years.put(yearKey, years.optLong(yearKey, 0L) + delta);
+
+            root.put("totalAllTime", root.optLong("totalAllTime", 0L) + delta);
+            prefs.edit().putString("pedo_history_v1", root.toString()).apply();
+        } catch (Exception ignored) {}
     }
 
     @SuppressLint("MissingPermission")
@@ -391,7 +471,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
         wifiJson.append("}");
 
-        // 2. Location & Elevation Data
+        // 2. Location, Speed & Elevation Data
         StringBuilder locJson = new StringBuilder();
         locJson.append("{");
         if (lastGpsLocation != null) {
@@ -405,9 +485,11 @@ public class MainActivity extends Activity implements SensorEventListener {
             locJson.append("\"gpsAlt\":").append(String.format(Locale.US, "%.1f", lastGpsLocation.getAltitude())).append(",");
             locJson.append("\"hAcc\":").append(String.format(Locale.US, "%.1f", lastGpsLocation.getAccuracy())).append(",");
             locJson.append("\"vAcc\":").append(String.format(Locale.US, "%.1f", vAcc)).append(",");
+            locJson.append("\"speedMs\":").append(String.format(Locale.US, "%.2f", lastGpsLocation.getSpeed())).append(",");
             locJson.append("\"speedKmh\":").append(String.format(Locale.US, "%.1f", lastGpsLocation.getSpeed() * 3.6f)).append(",");
+            locJson.append("\"bearing\":").append(String.format(Locale.US, "%.1f", lastGpsLocation.getBearing())).append(",");
         } else {
-            locJson.append("\"hasGps\":false,\"lat\":0,\"lon\":0,\"gpsAlt\":0,\"hAcc\":-1,\"vAcc\":-1,\"speedKmh\":0,");
+            locJson.append("\"hasGps\":false,\"lat\":0,\"lon\":0,\"gpsAlt\":0,\"hAcc\":-1,\"vAcc\":-1,\"speedMs\":0,\"speedKmh\":0,\"bearing\":0,");
         }
         if (lastNetLocation != null) {
             locJson.append("\"hasAgps\":true,");
@@ -419,13 +501,19 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
         locJson.append("\"baroHpa\":").append(String.format(Locale.US, "%.2f", baroPressureHpa)).append(",");
         locJson.append("\"baroAlt\":").append(Float.isNaN(baroAltMeters) ? "null" : String.format(Locale.US, "%.1f", baroAltMeters)).append(",");
+        locJson.append("\"sessionSteps\":").append(sessionSteps).append(",");
+        locJson.append("\"linAccel\":").append(String.format(Locale.US, "%.2f", linearAccelMs2)).append(",");
+        locJson.append("\"gForce\":").append(String.format(Locale.US, "%.2f", totalGForce)).append(",");
         locJson.append("\"sensors\":\"").append(escapeJson(activeSensorsStr)).append("\"");
         locJson.append("}");
 
         // 3. Cellular BTS Data
         String cellJson = buildCellJson();
 
-        final String masterPayload = "{\"wifi\":" + wifiJson + ",\"gnss\":" + latestGnssJson + ",\"loc\":" + locJson + ",\"cell\":" + cellJson + "}";
+        // 4. Online/Offline Hybrid Status
+        String netJson = getNetworkModeInfo();
+
+        final String masterPayload = "{\"wifi\":" + wifiJson + ",\"gnss\":" + latestGnssJson + ",\"loc\":" + locJson + ",\"cell\":" + cellJson + ",\"net\":" + netJson + "}";
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
@@ -537,7 +625,22 @@ public class MainActivity extends Activity implements SensorEventListener {
     public void onSensorChanged(SensorEvent event) {
         if (event == null) return;
         int type = event.sensor.getType();
-        if (type == Sensor.TYPE_ROTATION_VECTOR) {
+        if (type == Sensor.TYPE_STEP_COUNTER) {
+            long totalSinceBoot = (long) event.values[0];
+            if (lastHwStepTotal < 0L) {
+                lastHwStepTotal = totalSinceBoot;
+            } else if (totalSinceBoot > lastHwStepTotal) {
+                long diff = totalSinceBoot - lastHwStepTotal;
+                lastHwStepTotal = totalSinceBoot;
+                if (diff > 0 && diff < 1000) {
+                    recordStepsIncrement((int) diff);
+                }
+            }
+        } else if (type == Sensor.TYPE_LINEAR_ACCELERATION) {
+            float mag = (float) Math.sqrt(event.values[0]*event.values[0] + event.values[1]*event.values[1] + event.values[2]*event.values[2]);
+            linearAccelMs2 = mag < 0.12f ? 0f : mag;
+            totalGForce = 1.0f + (linearAccelMs2 / 9.80665f);
+        } else if (type == Sensor.TYPE_ROTATION_VECTOR) {
             hasRotVec = true;
             float[] rotMatrix = new float[9];
             float[] orient = new float[3];
@@ -546,10 +649,39 @@ public class MainActivity extends Activity implements SensorEventListener {
             azimuthDeg = (float) ((Math.toDegrees(orient[0]) + 360.0) % 360.0);
             pitchDeg = (float) Math.toDegrees(orient[1]);
             rollDeg = (float) Math.toDegrees(orient[2]);
-        } else if (!hasRotVec && type == Sensor.TYPE_ACCELEROMETER) {
+        } else if (type == Sensor.TYPE_ACCELEROMETER) {
             System.arraycopy(event.values, 0, accelVals, 0, 3);
             hasAccel = true;
-            computeFallbackOrientation();
+
+            // High-pass filter untuk percepatan linear & langkah cadangan
+            gravityFilter[0] = 0.82f * gravityFilter[0] + 0.18f * accelVals[0];
+            gravityFilter[1] = 0.82f * gravityFilter[1] + 0.18f * accelVals[1];
+            gravityFilter[2] = 0.82f * gravityFilter[2] + 0.18f * accelVals[2];
+
+            double totalMag = Math.sqrt(accelVals[0]*accelVals[0] + accelVals[1]*accelVals[1] + accelVals[2]*accelVals[2]);
+            if (!hasLinearAccel) {
+                float lx = accelVals[0] - gravityFilter[0];
+                float ly = accelVals[1] - gravityFilter[1];
+                float lz = accelVals[2] - gravityFilter[2];
+                float linMag = (float) Math.sqrt(lx*lx + ly*ly + lz*lz);
+                linearAccelMs2 = linMag < 0.16f ? 0f : linMag;
+                totalGForce = (float) (totalMag / 9.80665);
+            }
+
+            // Deteksi langkah cadangan berbasis puncak akselerasi jika hardware step counter tidak aktif
+            if (!hasHwStepCounter) {
+                long nowMs = System.currentTimeMillis();
+                if (totalMag > 11.4 && prevAccelMag <= 11.4) {
+                    accelPeakArmed = true;
+                } else if (accelPeakArmed && totalMag < 9.6 && (nowMs - lastAccelStepTimeMs) >= 340L) {
+                    accelPeakArmed = false;
+                    lastAccelStepTimeMs = nowMs;
+                    recordStepsIncrement(1);
+                }
+            }
+            prevAccelMag = totalMag;
+
+            if (!hasRotVec) computeFallbackOrientation();
         } else if (!hasRotVec && type == Sensor.TYPE_MAGNETIC_FIELD) {
             System.arraycopy(event.values, 0, magnetVals, 0, 3);
             hasMagnet = true;
@@ -563,8 +695,8 @@ public class MainActivity extends Activity implements SensorEventListener {
         if (now - lastSensorPushMs >= 100L && webView != null) {
             lastSensorPushMs = now;
             final String js = String.format(Locale.US,
-                    "if(window.onSensorTick) window.onSensorTick(%.2f, %.2f, %.1f);",
-                    rollDeg, pitchDeg, azimuthDeg);
+                    "if(window.onSensorTick) window.onSensorTick(%.2f, %.2f, %.1f, %.2f, %.2f, %d);",
+                    rollDeg, pitchDeg, azimuthDeg, linearAccelMs2, totalGForce, sessionSteps);
             webView.evaluateJavascript(js, null);
         }
     }
@@ -610,6 +742,10 @@ public class MainActivity extends Activity implements SensorEventListener {
             registerReceiver(wifiScanReceiver, filter);
         }
         if (sensorManager != null) {
+            Sensor stepCnt = sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
+            if (stepCnt != null) sensorManager.registerListener(this, stepCnt, SensorManager.SENSOR_DELAY_UI);
+            Sensor linAcc = sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION);
+            if (linAcc != null) sensorManager.registerListener(this, linAcc, SensorManager.SENSOR_DELAY_UI);
             Sensor rot = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
             if (rot != null) sensorManager.registerListener(this, rot, SensorManager.SENSOR_DELAY_UI);
             Sensor acc = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
@@ -643,7 +779,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             s.connect(new InetSocketAddress(host, port), timeoutMs);
             return (System.nanoTime() - t0) / 1_000_000.0;
         } catch (SecurityException se) {
-            return -2.0; // Izin INTERNET belum aktif
+            return -2.0;
         } catch (Exception e) {
             return -1.0;
         }
@@ -665,6 +801,21 @@ public class MainActivity extends Activity implements SensorEventListener {
         @JavascriptInterface
         public void setAutoScan(boolean active) {
             isScanning = active;
+        }
+
+        @JavascriptInterface
+        public String getPedometerHistory() {
+            return prefs.getString("pedo_history_v1", "{\"hours\":{},\"days\":{},\"months\":{},\"years\":{},\"totalAllTime\":0}");
+        }
+
+        @JavascriptInterface
+        public void resetPedometerSession() {
+            sessionSteps = 0L;
+        }
+
+        @JavascriptInterface
+        public void addManualTestStep(int count) {
+            recordStepsIncrement(count);
         }
 
         @JavascriptInterface
