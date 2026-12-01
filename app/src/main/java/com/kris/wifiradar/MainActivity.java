@@ -87,7 +87,6 @@ public class MainActivity extends Activity implements SensorEventListener {
     private static final int PERMISSION_REQUEST_CODE = 103;
     private static final int SCAN_INTERVAL_MS = 1500;
 
-    // Sensor state
     private float[] accelVals = new float[3];
     private float[] gravityFilter = new float[]{0f, 0f, 9.81f};
     private float[] magnetVals = new float[3];
@@ -107,14 +106,12 @@ public class MainActivity extends Activity implements SensorEventListener {
     private long lastSensorPushMs = 0L;
     private String activeSensorsStr = "";
 
-    // Pedometer state
     private long lastHwStepTotal = -1L;
     private long sessionSteps = 0L;
     private long lastAccelStepTimeMs = 0L;
     private double prevAccelMag = 9.81;
     private boolean accelPeakArmed = false;
 
-    // Location, GNSS & Cell cache
     private Location lastGpsLocation = null;
     private Location lastNetLocation = null;
     private String latestGnssJson = "{\"total\":0,\"inFix\":0,\"sats\":[]}";
@@ -420,7 +417,6 @@ public class MainActivity extends Activity implements SensorEventListener {
     private void pushAllTelemetryToWeb() {
         if (webView == null) return;
 
-        // 1. Wi-Fi Data
         StringBuilder wifiJson = new StringBuilder();
         wifiJson.append("{");
         if (hasLocationPermission() && wifiManager != null) {
@@ -471,7 +467,6 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
         wifiJson.append("}");
 
-        // 2. Location, Speed & Elevation Data
         StringBuilder locJson = new StringBuilder();
         locJson.append("{");
         if (lastGpsLocation != null) {
@@ -507,10 +502,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         locJson.append("\"sensors\":\"").append(escapeJson(activeSensorsStr)).append("\"");
         locJson.append("}");
 
-        // 3. Cellular BTS Data
         String cellJson = buildCellJson();
-
-        // 4. Online/Offline Hybrid Status
         String netJson = getNetworkModeInfo();
 
         final String masterPayload = "{\"wifi\":" + wifiJson + ",\"gnss\":" + latestGnssJson + ",\"loc\":" + locJson + ",\"cell\":" + cellJson + ",\"net\":" + netJson + "}";
@@ -653,7 +645,6 @@ public class MainActivity extends Activity implements SensorEventListener {
             System.arraycopy(event.values, 0, accelVals, 0, 3);
             hasAccel = true;
 
-            // High-pass filter untuk percepatan linear & langkah cadangan
             gravityFilter[0] = 0.82f * gravityFilter[0] + 0.18f * accelVals[0];
             gravityFilter[1] = 0.82f * gravityFilter[1] + 0.18f * accelVals[1];
             gravityFilter[2] = 0.82f * gravityFilter[2] + 0.18f * accelVals[2];
@@ -668,7 +659,6 @@ public class MainActivity extends Activity implements SensorEventListener {
                 totalGForce = (float) (totalMag / 9.80665);
             }
 
-            // Deteksi langkah cadangan berbasis puncak akselerasi jika hardware step counter tidak aktif
             if (!hasHwStepCounter) {
                 long nowMs = System.currentTimeMillis();
                 if (totalMag > 11.4 && prevAccelMag <= 11.4) {
@@ -688,7 +678,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             computeFallbackOrientation();
         } else if (type == Sensor.TYPE_PRESSURE) {
             baroPressureHpa = event.values[0];
-            baroAltMeters = SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMHERE, baroPressureHpa);
+            baroAltMeters = SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, baroPressureHpa);
         }
 
         long now = System.currentTimeMillis();
@@ -775,13 +765,19 @@ public class MainActivity extends Activity implements SensorEventListener {
 
     private double probeTcpMs(String host, int port, int timeoutMs) {
         long t0 = System.nanoTime();
-        try (Socket s = new Socket()) {
+        Socket s = null;
+        try {
+            s = new Socket();
             s.connect(new InetSocketAddress(host, port), timeoutMs);
             return (System.nanoTime() - t0) / 1_000_000.0;
         } catch (SecurityException se) {
             return -2.0;
         } catch (Exception e) {
             return -1.0;
+        } finally {
+            if (s != null) {
+                try { s.close(); } catch (Exception ignored) {}
+            }
         }
     }
 
