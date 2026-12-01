@@ -4,11 +4,21 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.location.GnssStatus;
+import android.location.Location;
+import android.location.LocationListener;
 import android.location.LocationManager;
 import android.net.Uri;
 import android.net.wifi.ScanResult;
@@ -21,6 +31,20 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.MediaStore;
 import android.provider.Settings;
+import android.telephony.CellIdentityGsm;
+import android.telephony.CellIdentityLte;
+import android.telephony.CellIdentityNr;
+import android.telephony.CellIdentityWcdma;
+import android.telephony.CellInfo;
+import android.telephony.CellInfoGsm;
+import android.telephony.CellInfoLte;
+import android.telephony.CellInfoNr;
+import android.telephony.CellInfoWcdma;
+import android.telephony.CellSignalStrengthGsm;
+import android.telephony.CellSignalStrengthLte;
+import android.telephony.CellSignalStrengthNr;
+import android.telephony.CellSignalStrengthWcdma;
+import android.telephony.TelephonyManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -37,30 +61,110 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
-public class MainActivity extends Activity {
+public class MainActivity extends Activity implements SensorEventListener {
 
     private WebView webView;
     private WifiManager wifiManager;
-    private Handler scanHandler;
+    private LocationManager locationManager;
+    private SensorManager sensorManager;
+    private TelephonyManager telephonyManager;
+    private SharedPreferences prefs;
+
+    private Handler mainHandler;
     private boolean isScanning = true;
-    private static final int PERMISSION_REQUEST_CODE = 101;
-    private static final int SCAN_INTERVAL_MS = 1800;
+    private static final int PERMISSION_REQUEST_CODE = 102;
+    private static final int SCAN_INTERVAL_MS = 2000;
+
+    // Sensor state
+    private float[] accelVals = new float[3];
+    private float[] magnetVals = new float[3];
+    private boolean hasAccel = false;
+    private boolean hasMagnet = false;
+    private boolean hasRotVec = false;
+    private float rollDeg = 0f;
+    private float pitchDeg = 0f;
+    private float azimuthDeg = 0f;
+    private float baroPressureHpa = -1f;
+    private float baroAltMeters = Float.NaN;
+    private long lastSensorPushMs = 0L;
+    private String activeSensorsStr = "";
+
+    // Location & GNSS state
+    private Location lastGpsLocation = null;
+    private Location lastNetLocation = null;
+    private String latestGnssJson = "{\"total\":0,\"inFix\":0,\"sats\":[]}";
 
     private final BroadcastReceiver wifiScanReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            pushScanResultsToWeb();
+            pushAllTelemetryToWeb();
         }
     };
 
-    private final Runnable autoScanRunnable = new Runnable() {
+    private final Runnable periodicRunnable = new Runnable() {
         @Override
         public void run() {
-            if (isScanning && hasPermissions()) {
+            if (isScanning && hasLocationPermission()) {
                 triggerWifiScan();
             }
-            scanHandler.postDelayed(this, SCAN_INTERVAL_MS);
+            pushAllTelemetryToWeb();
+            mainHandler.postDelayed(this, SCAN_INTERVAL_MS);
         }
+    };
+
+    private final GnssStatus.Callback gnssCallback = new GnssStatus.Callback() {
+        @Override
+        public void onSatelliteStatusChanged(GnssStatus status) {
+            if (status == null) return;
+            int count = status.getSatelliteCount();
+            int inFix = 0;
+            StringBuilder sb = new StringBuilder();
+            sb.append("{\"total\":").append(count).append(",\"sats\":[");
+            for (int i = 0; i < count; i++) {
+                boolean used = status.usedInFix(i);
+                if (used) inFix++;
+                if (i > 0) sb.append(",");
+                int cType = status.getConstellationType(i);
+                int svid = status.getSvid(i);
+                float cn0 = status.getCn0DbHz(i);
+                float elev = status.getElevationDegrees(i);
+                float azim = status.getAzimuthDegrees(i);
+                boolean eph = status.hasEphemerisData(i);
+                boolean alm = status.hasAlmanacData(i);
+                float freqMhz = 0f;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && status.hasCarrierFrequencyHz(i)) {
+                    freqMhz = status.getCarrierFrequencyHz(i) / 1_000_000f;
+                }
+                sb.append("{");
+                sb.append("\"type\":").append(cType).append(",");
+                sb.append("\"svid\":").append(svid).append(",");
+                sb.append("\"cn0\":").append(String.format(Locale.US, "%.1f", cn0)).append(",");
+                sb.append("\"elev\":").append(String.format(Locale.US, "%.1f", elev)).append(",");
+                sb.append("\"azim\":").append(String.format(Locale.US, "%.1f", azim)).append(",");
+                sb.append("\"used\":").append(used).append(",");
+                sb.append("\"eph\":").append(eph).append(",");
+                sb.append("\"alm\":").append(alm).append(",");
+                sb.append("\"freqMhz\":").append(String.format(Locale.US, "%.2f", freqMhz));
+                sb.append("}");
+            }
+            sb.append("],\"inFix\":").append(inFix).append("}");
+            latestGnssJson = sb.toString();
+        }
+    };
+
+    private final LocationListener locationListener = new LocationListener() {
+        @Override
+        public void onLocationChanged(Location location) {
+            if (location == null) return;
+            if (LocationManager.GPS_PROVIDER.equals(location.getProvider())) {
+                lastGpsLocation = location;
+            } else {
+                lastNetLocation = location;
+            }
+        }
+        @Override public void onStatusChanged(String provider, int status, Bundle extras) {}
+        @Override public void onProviderEnabled(String provider) {}
+        @Override public void onProviderDisabled(String provider) {}
     };
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -68,8 +172,14 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        prefs = getSharedPreferences("wifi_radar_vault_v1", Context.MODE_PRIVATE);
         wifiManager = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-        scanHandler = new Handler(Looper.getMainLooper());
+        locationManager = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        telephonyManager = (TelephonyManager) getSystemService(Context.TELEPHONY_SERVICE);
+        mainHandler = new Handler(Looper.getMainLooper());
+
+        detectAvailableSensors();
 
         webView = new WebView(this);
         WebSettings settings = webView.getSettings();
@@ -84,131 +194,366 @@ public class MainActivity extends Activity {
             }
         });
 
-        webView.addJavascriptInterface(new WifiBridge(), "AndroidWifi");
+        webView.addJavascriptInterface(new AppBridge(), "AndroidBridge");
         setContentView(webView);
         webView.loadUrl("file:///android_asset/index.html");
     }
 
-    private boolean hasPermissions() {
+    private void detectAvailableSensors() {
+        if (sensorManager == null) return;
+        List<String> names = new ArrayList<>();
+        if (sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) != null) names.add("RotationVector");
+        if (sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null) names.add("Gyroscope");
+        if (sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null) names.add("Accelerometer");
+        if (sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD) != null) names.add("Magnetometer");
+        if (sensorManager.getDefaultSensor(Sensor.TYPE_PRESSURE) != null) names.add("Barometer");
+        activeSensorsStr = String.join(", ", names);
+    }
+
+    private boolean hasLocationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
         }
         return true;
     }
 
-    private void checkAndRequestPermissions() {
-        if (!hasPermissions() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            List<String> perms = new ArrayList<>();
-            perms.add(Manifest.permission.ACCESS_FINE_LOCATION);
-            perms.add(Manifest.permission.ACCESS_COARSE_LOCATION);
-            if (Build.VERSION.SDK_INT >= 33) {
-                perms.add(Manifest.permission.NEARBY_WIFI_DEVICES);
-            }
-            if (Build.VERSION.SDK_INT <= 28) {
-                perms.add(Manifest.permission.WRITE_EXTERNAL_STORAGE);
-            }
-            requestPermissions(perms.toArray(new String[0]), PERMISSION_REQUEST_CODE);
-        } else {
-            checkLocationServiceEnabled();
-            triggerWifiScan();
+    private boolean hasPhonePermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            return checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED;
         }
+        return true;
     }
 
-    private void checkLocationServiceEnabled() {
-        LocationManager lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
-        boolean gpsEnabled = false;
-        boolean networkEnabled = false;
-        try {
-            gpsEnabled = lm.isProviderEnabled(LocationManager.GPS_PROVIDER);
-            networkEnabled = lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
-        } catch (Exception ignored) {}
-
-        if (!gpsEnabled && !networkEnabled) {
-            Toast.makeText(this, "Aktifkan GPS/Lokasi agar Android mengizinkan pembacaan Wi-Fi!", Toast.LENGTH_LONG).show();
-            startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
+    private void checkAndRequestPermissions() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            List<String> perms = new ArrayList<>();
+            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                perms.add(Manifest.permission.ACCESS_FINE_LOCATION);
+                perms.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+            }
+            if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
+                perms.add(Manifest.permission.READ_PHONE_STATE);
+            }
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.NEARBY_WIFI_DEVICES) != PackageManager.PERMISSION_GRANTED) {
+                perms.add(Manifest.permission.NEARBY_WIFI_DEVICES);
+            }
+            if (Build.VERSION.SDK_INT <= 28 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                perms.add(Manifest.permission.WRITE_EXTERNAL_STORAGE);
+            }
+            if (!perms.isEmpty()) {
+                requestPermissions(perms.toArray(new String[0]), PERMISSION_REQUEST_CODE);
+                return;
+            }
         }
+        startLocationAndGnss();
+        triggerWifiScan();
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == PERMISSION_REQUEST_CODE) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                checkLocationServiceEnabled();
+            if (hasLocationPermission()) {
+                startLocationAndGnss();
                 triggerWifiScan();
             } else {
-                Toast.makeText(this, "Izin Lokasi ditolak. Chip Wi-Fi tidak bisa dibaca.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Izin Lokasi diperlukan untuk Wi-Fi, GNSS, dan BTS.", Toast.LENGTH_LONG).show();
             }
         }
+    }
+
+    @SuppressLint("MissingPermission")
+    private void startLocationAndGnss() {
+        if (!hasLocationPermission() || locationManager == null) return;
+        boolean gpsOn = false;
+        boolean netOn = false;
+        try {
+            gpsOn = locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER);
+            netOn = locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
+        } catch (Exception ignored) {}
+
+        if (!gpsOn && !netOn) {
+            Toast.makeText(this, "Aktifkan GPS/Lokasi pada HP untuk pembacaan lengkap!", Toast.LENGTH_LONG).show();
+            startActivity(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
+        }
+
+        try {
+            locationManager.registerGnssStatusCallback(gnssCallback, mainHandler);
+        } catch (Exception ignored) {}
+
+        try {
+            if (gpsOn) {
+                locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1500, 0f, locationListener, Looper.getMainLooper());
+                Location last = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+                if (last != null) lastGpsLocation = last;
+            }
+            if (netOn) {
+                locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 3000, 0f, locationListener, Looper.getMainLooper());
+                Location lastN = locationManager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
+                if (lastN != null) lastNetLocation = lastN;
+            }
+        } catch (Exception ignored) {}
     }
 
     @SuppressWarnings("deprecation")
     private void triggerWifiScan() {
         if (wifiManager == null) return;
         if (!wifiManager.isWifiEnabled()) {
-            try {
-                wifiManager.setWifiEnabled(true);
-            } catch (Exception ignored) {}
+            try { wifiManager.setWifiEnabled(true); } catch (Exception ignored) {}
         }
         wifiManager.startScan();
-        pushScanResultsToWeb();
     }
 
     @SuppressLint("MissingPermission")
-    private void pushScanResultsToWeb() {
-        if (!hasPermissions() || wifiManager == null) return;
+    private void pushAllTelemetryToWeb() {
+        if (webView == null) return;
 
-        List<ScanResult> results = wifiManager.getScanResults();
-        if (results == null) results = new ArrayList<>();
+        // 1. Wi-Fi Data
+        StringBuilder wifiJson = new StringBuilder();
+        wifiJson.append("{");
+        if (hasLocationPermission() && wifiManager != null) {
+            List<ScanResult> results = wifiManager.getScanResults();
+            if (results == null) results = new ArrayList<>();
+            Collections.sort(results, new Comparator<ScanResult>() {
+                @Override
+                public int compare(ScanResult a, ScanResult b) {
+                    return Integer.compare(b.level, a.level);
+                }
+            });
 
-        Collections.sort(results, new Comparator<ScanResult>() {
-            @Override
-            public int compare(ScanResult a, ScanResult b) {
-                return Integer.compare(b.level, a.level);
+            WifiInfo conn = wifiManager.getConnectionInfo();
+            String connBssid = (conn != null && conn.getBSSID() != null) ? conn.getBSSID().toUpperCase(Locale.US) : "";
+            String connSsid = (conn != null && conn.getSSID() != null) ? conn.getSSID().replace("\"", "") : "";
+            if ("<unknown ssid>".equalsIgnoreCase(connSsid)) connSsid = "";
+            int linkSpeed = (conn != null) ? conn.getLinkSpeed() : -1;
+            int ipAddr = (conn != null) ? conn.getIpAddress() : 0;
+            String ipStr = (ipAddr != 0) ? String.format(Locale.US, "%d.%d.%d.%d",
+                    (ipAddr & 0xff), (ipAddr >> 8 & 0xff), (ipAddr >> 16 & 0xff), (ipAddr >> 24 & 0xff)) : "-";
+
+            wifiJson.append("\"connectedBssid\":\"").append(escapeJson(connBssid)).append("\",");
+            wifiJson.append("\"connectedSsid\":\"").append(escapeJson(connSsid)).append("\",");
+            wifiJson.append("\"txSpeedMbps\":").append(linkSpeed).append(",");
+            wifiJson.append("\"localIp\":\"").append(ipStr).append("\",");
+            wifiJson.append("\"networks\":[");
+            for (int i = 0; i < results.size(); i++) {
+                ScanResult sr = results.get(i);
+                if (i > 0) wifiJson.append(",");
+                int widthCode = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) ? sr.channelWidth : 0;
+                wifiJson.append("{");
+                wifiJson.append("\"ssid\":\"").append(escapeJson(sr.SSID)).append("\",");
+                wifiJson.append("\"bssid\":\"").append(escapeJson(sr.BSSID != null ? sr.BSSID.toUpperCase(Locale.US) : "")).append("\",");
+                wifiJson.append("\"rssi\":").append(sr.level).append(",");
+                wifiJson.append("\"freq\":").append(sr.frequency).append(",");
+                wifiJson.append("\"width\":").append(widthCode).append(",");
+                wifiJson.append("\"sec\":\"").append(escapeJson(sr.capabilities)).append("\"");
+                wifiJson.append("}");
             }
-        });
-
-        WifiInfo connInfo = wifiManager.getConnectionInfo();
-        String connectedBssid = (connInfo != null && connInfo.getBSSID() != null) ? connInfo.getBSSID().toUpperCase(Locale.US) : "";
-        int linkSpeed = (connInfo != null) ? connInfo.getLinkSpeed() : -1;
-        int ipAddr = (connInfo != null) ? connInfo.getIpAddress() : 0;
-        String ipStr = (ipAddr != 0) ? String.format(Locale.US, "%d.%d.%d.%d",
-                (ipAddr & 0xff), (ipAddr >> 8 & 0xff), (ipAddr >> 16 & 0xff), (ipAddr >> 24 & 0xff)) : "-";
-
-        StringBuilder json = new StringBuilder();
-        json.append("{");
-        json.append("\"androidVer\":").append(Build.VERSION.SDK_INT).append(",");
-        json.append("\"wifiEnabled\":").append(wifiManager.isWifiEnabled()).append(",");
-        json.append("\"connectedBssid\":\"").append(escapeJson(connectedBssid)).append("\",");
-        json.append("\"txSpeedMbps\":").append(linkSpeed).append(",");
-        json.append("\"localIp\":\"").append(ipStr).append("\",");
-        json.append("\"networks\":[");
-
-        for (int i = 0; i < results.size(); i++) {
-            ScanResult sr = results.get(i);
-            if (i > 0) json.append(",");
-            int widthCode = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) ? sr.channelWidth : 0;
-            json.append("{");
-            json.append("\"ssid\":\"").append(escapeJson(sr.SSID)).append("\",");
-            json.append("\"bssid\":\"").append(escapeJson(sr.BSSID != null ? sr.BSSID.toUpperCase(Locale.US) : "")).append("\",");
-            json.append("\"rssi\":").append(sr.level).append(",");
-            json.append("\"freq\":").append(sr.frequency).append(",");
-            json.append("\"width\":").append(widthCode).append(",");
-            json.append("\"sec\":\"").append(escapeJson(sr.capabilities)).append("\"");
-            json.append("}");
+            wifiJson.append("]");
+        } else {
+            wifiJson.append("\"connectedBssid\":\"\",\"connectedSsid\":\"\",\"txSpeedMbps\":-1,\"localIp\":\"-\",\"networks\":[]");
         }
-        json.append("]}");
+        wifiJson.append("}");
 
-        final String payload = json.toString();
+        // 2. Location & Elevation Data
+        StringBuilder locJson = new StringBuilder();
+        locJson.append("{");
+        if (lastGpsLocation != null) {
+            float vAcc = -1f;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && lastGpsLocation.hasVerticalAccuracy()) {
+                vAcc = lastGpsLocation.getVerticalAccuracyMeters();
+            }
+            locJson.append("\"hasGps\":true,");
+            locJson.append("\"lat\":").append(String.format(Locale.US, "%.6f", lastGpsLocation.getLatitude())).append(",");
+            locJson.append("\"lon\":").append(String.format(Locale.US, "%.6f", lastGpsLocation.getLongitude())).append(",");
+            locJson.append("\"gpsAlt\":").append(String.format(Locale.US, "%.1f", lastGpsLocation.getAltitude())).append(",");
+            locJson.append("\"hAcc\":").append(String.format(Locale.US, "%.1f", lastGpsLocation.getAccuracy())).append(",");
+            locJson.append("\"vAcc\":").append(String.format(Locale.US, "%.1f", vAcc)).append(",");
+            locJson.append("\"speedKmh\":").append(String.format(Locale.US, "%.1f", lastGpsLocation.getSpeed() * 3.6f)).append(",");
+        } else {
+            locJson.append("\"hasGps\":false,\"lat\":0,\"lon\":0,\"gpsAlt\":0,\"hAcc\":-1,\"vAcc\":-1,\"speedKmh\":0,");
+        }
+        if (lastNetLocation != null) {
+            locJson.append("\"hasAgps\":true,");
+            locJson.append("\"agpsAlt\":").append(String.format(Locale.US, "%.1f", lastNetLocation.getAltitude())).append(",");
+            locJson.append("\"agpsLat\":").append(String.format(Locale.US, "%.6f", lastNetLocation.getLatitude())).append(",");
+            locJson.append("\"agpsLon\":").append(String.format(Locale.US, "%.6f", lastNetLocation.getLongitude())).append(",");
+        } else {
+            locJson.append("\"hasAgps\":false,\"agpsAlt\":0,\"agpsLat\":0,\"agpsLon\":0,");
+        }
+        locJson.append("\"baroHpa\":").append(String.format(Locale.US, "%.2f", baroPressureHpa)).append(",");
+        locJson.append("\"baroAlt\":").append(Float.isNaN(baroAltMeters) ? "null" : String.format(Locale.US, "%.1f", baroAltMeters)).append(",");
+        locJson.append("\"sensors\":\"").append(escapeJson(activeSensorsStr)).append("\"");
+        locJson.append("}");
+
+        // 3. Cellular BTS Data
+        String cellJson = buildCellJson();
+
+        final String masterPayload = "{\"wifi\":" + wifiJson + ",\"gnss\":" + latestGnssJson + ",\"loc\":" + locJson + ",\"cell\":" + cellJson + "}";
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
                 if (webView != null) {
-                    webView.evaluateJavascript("window.onWifiData(" + payload + ");", null);
+                    webView.evaluateJavascript("window.onTelemetryData(" + masterPayload + ");", null);
                 }
             }
         });
     }
+
+    @SuppressLint("MissingPermission")
+    private String buildCellJson() {
+        String operator = (telephonyManager != null && telephonyManager.getNetworkOperatorName() != null)
+                ? telephonyManager.getNetworkOperatorName() : "Unknown Operator";
+        StringBuilder sb = new StringBuilder();
+        sb.append("{\"operator\":\"").append(escapeJson(operator)).append("\",\"cells\":[");
+
+        if (hasLocationPermission() && telephonyManager != null) {
+            List<CellInfo> cells = null;
+            try {
+                cells = telephonyManager.getAllCellInfo();
+            } catch (Exception ignored) {}
+
+            if (cells != null) {
+                boolean first = true;
+                for (CellInfo ci : cells) {
+                    if (ci == null) continue;
+                    String entry = parseSingleCell(ci);
+                    if (entry != null) {
+                        if (!first) sb.append(",");
+                        sb.append(entry);
+                        first = false;
+                    }
+                }
+            }
+        }
+        sb.append("]}");
+        return sb.toString();
+    }
+
+    private String parseSingleCell(CellInfo ci) {
+        boolean reg = ci.isRegistered();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && ci instanceof CellInfoNr) {
+            CellInfoNr nr = (CellInfoNr) ci;
+            CellIdentityNr id = (CellIdentityNr) nr.getCellIdentity();
+            CellSignalStrengthNr ss = (CellSignalStrengthNr) nr.getCellSignalStrength();
+            long nci = id.getNci();
+            int pci = id.getPci();
+            int tac = id.getTac();
+            int arfcn = id.getNrarfcn();
+            int rsrp = ss.getSsRsrp();
+            int rsrq = ss.getSsRsrq();
+            int sinr = ss.getSsSinr();
+            int dbm = ss.getDbm();
+            return String.format(Locale.US,
+                    "{\"gen\":\"5G NR\",\"reg\":%b,\"cid\":\"%d\",\"pci\":%d,\"tac\":%d,\"arfcn\":%d,\"rsrp\":%d,\"rsrq\":%d,\"sinr\":%d,\"cqi\":-1,\"ta\":-1,\"dbm\":%d}",
+                    reg, nci, pci, tac, arfcn, rsrp, rsrq, sinr, dbm);
+        } else if (ci instanceof CellInfoLte) {
+            CellInfoLte lte = (CellInfoLte) ci;
+            CellIdentityLte id = lte.getCellIdentity();
+            CellSignalStrengthLte ss = lte.getCellSignalStrength();
+            int cid = id.getCi();
+            int pci = id.getPci();
+            int tac = id.getTac();
+            int earfcn = id.getEarfcn();
+            int dbm = ss.getDbm();
+            int ta = ss.getTimingAdvance();
+            int rsrp = dbm;
+            int rsrq = Integer.MAX_VALUE;
+            int sinr = Integer.MAX_VALUE;
+            int cqi = -1;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                rsrp = ss.getRsrp();
+                rsrq = ss.getRsrq();
+                sinr = ss.getRssnr();
+                cqi = ss.getCqi();
+            }
+            return String.format(Locale.US,
+                    "{\"gen\":\"4G LTE\",\"reg\":%b,\"cid\":\"%d\",\"pci\":%d,\"tac\":%d,\"arfcn\":%d,\"rsrp\":%d,\"rsrq\":%d,\"sinr\":%d,\"cqi\":%d,\"ta\":%d,\"dbm\":%d}",
+                    reg, cid, pci, tac, earfcn, rsrp, rsrq, sinr, cqi, ta, dbm);
+        } else if (ci instanceof CellInfoWcdma) {
+            CellInfoWcdma w = (CellInfoWcdma) ci;
+            CellIdentityWcdma id = w.getCellIdentity();
+            CellSignalStrengthWcdma ss = w.getCellSignalStrength();
+            int cid = id.getCid();
+            int psc = id.getPsc();
+            int lac = id.getLac();
+            int uarfcn = id.getUarfcn();
+            int dbm = ss.getDbm();
+            return String.format(Locale.US,
+                    "{\"gen\":\"3G WCDMA\",\"reg\":%b,\"cid\":\"%d\",\"pci\":%d,\"tac\":%d,\"arfcn\":%d,\"rsrp\":%d,\"rsrq\":2147483647,\"sinr\":2147483647,\"cqi\":-1,\"ta\":-1,\"dbm\":%d}",
+                    reg, cid, psc, lac, uarfcn, dbm, dbm);
+        } else if (ci instanceof CellInfoGsm) {
+            CellInfoGsm g = (CellInfoGsm) ci;
+            CellIdentityGsm id = g.getCellIdentity();
+            CellSignalStrengthGsm ss = g.getCellSignalStrength();
+            int cid = id.getCid();
+            int lac = id.getLac();
+            int arfcn = id.getArfcn();
+            int dbm = ss.getDbm();
+            return String.format(Locale.US,
+                    "{\"gen\":\"2G GSM\",\"reg\":%b,\"cid\":\"%d\",\"pci\":-1,\"tac\":%d,\"arfcn\":%d,\"rsrp\":%d,\"rsrq\":2147483647,\"sinr\":2147483647,\"cqi\":-1,\"ta\":-1,\"dbm\":%d}",
+                    reg, cid, lac, arfcn, dbm, dbm);
+        }
+        return null;
+    }
+
+    @Override
+    public void onSensorChanged(SensorEvent event) {
+        if (event == null) return;
+        int type = event.sensor.getType();
+        if (type == Sensor.TYPE_ROTATION_VECTOR) {
+            hasRotVec = true;
+            float[] rotMatrix = new float[9];
+            float[] orient = new float[3];
+            SensorManager.getRotationMatrixFromVector(rotMatrix, event.values);
+            SensorManager.getOrientation(rotMatrix, orient);
+            azimuthDeg = (float) ((Math.toDegrees(orient[0]) + 360.0) % 360.0);
+            pitchDeg = (float) Math.toDegrees(orient[1]);
+            rollDeg = (float) Math.toDegrees(orient[2]);
+        } else if (!hasRotVec && type == Sensor.TYPE_ACCELEROMETER) {
+            System.arraycopy(event.values, 0, accelVals, 0, 3);
+            hasAccel = true;
+            computeFallbackOrientation();
+        } else if (!hasRotVec && type == Sensor.TYPE_MAGNETIC_FIELD) {
+            System.arraycopy(event.values, 0, magnetVals, 0, 3);
+            hasMagnet = true;
+            computeFallbackOrientation();
+        } else if (type == Sensor.TYPE_PRESSURE) {
+            baroPressureHpa = event.values[0];
+            baroAltMeters = SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, baroPressureHpa);
+        }
+
+        long now = System.currentTimeMillis();
+        if (now - lastSensorPushMs >= 120L && webView != null) {
+            lastSensorPushMs = now;
+            final String js = String.format(Locale.US,
+                    "if(window.onSensorTick) window.onSensorTick(%.2f, %.2f, %.1f);",
+                    rollDeg, pitchDeg, azimuthDeg);
+            webView.evaluateJavascript(js, null);
+        }
+    }
+
+    private void computeFallbackOrientation() {
+        if (hasAccel && hasMagnet) {
+            float[] r = new float[9];
+            float[] i = new float[9];
+            if (SensorManager.getRotationMatrix(r, i, accelVals, magnetVals)) {
+                float[] orient = new float[3];
+                SensorManager.getOrientation(r, orient);
+                azimuthDeg = (float) ((Math.toDegrees(orient[0]) + 360.0) % 360.0);
+                pitchDeg = (float) Math.toDegrees(orient[1]);
+                rollDeg = (float) Math.toDegrees(orient[2]);
+            }
+        } else if (hasAccel) {
+            double g = Math.sqrt(accelVals[0]*accelVals[0] + accelVals[1]*accelVals[1] + accelVals[2]*accelVals[2]);
+            if (g > 0.1) {
+                rollDeg = (float) Math.toDegrees(Math.atan2(accelVals[0], accelVals[2]));
+                pitchDeg = (float) Math.toDegrees(Math.atan2(-accelVals[1], Math.sqrt(accelVals[0]*accelVals[0] + accelVals[2]*accelVals[2])));
+            }
+        }
+    }
+
+    @Override
+    public void onAccuracyChanged(Sensor sensor, int accuracy) {}
 
     private String escapeJson(String input) {
         if (input == null) return "";
@@ -227,25 +572,42 @@ public class MainActivity extends Activity {
         } else {
             registerReceiver(wifiScanReceiver, filter);
         }
-        scanHandler.post(autoScanRunnable);
+        if (sensorManager != null) {
+            Sensor rot = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
+            if (rot != null) sensorManager.registerListener(this, rot, SensorManager.SENSOR_DELAY_UI);
+            Sensor acc = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+            if (acc != null) sensorManager.registerListener(this, acc, SensorManager.SENSOR_DELAY_UI);
+            Sensor mag = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD);
+            if (mag != null) sensorManager.registerListener(this, mag, SensorManager.SENSOR_DELAY_UI);
+            Sensor baro = sensorManager.getDefaultSensor(Sensor.TYPE_PRESSURE);
+            if (baro != null) sensorManager.registerListener(this, baro, SensorManager.SENSOR_DELAY_NORMAL);
+        }
+        if (hasLocationPermission()) {
+            startLocationAndGnss();
+        }
+        mainHandler.post(periodicRunnable);
     }
 
     @Override
     protected void onPause() {
         super.onPause();
-        try {
-            unregisterReceiver(wifiScanReceiver);
-        } catch (Exception ignored) {}
-        scanHandler.removeCallbacks(autoScanRunnable);
+        try { unregisterReceiver(wifiScanReceiver); } catch (Exception ignored) {}
+        if (sensorManager != null) sensorManager.unregisterListener(this);
+        if (locationManager != null) {
+            try { locationManager.unregisterGnssStatusCallback(gnssCallback); } catch (Exception ignored) {}
+            try { locationManager.removeUpdates(locationListener); } catch (Exception ignored) {}
+        }
+        mainHandler.removeCallbacks(periodicRunnable);
     }
 
-    public class WifiBridge {
+    public class AppBridge {
         @JavascriptInterface
-        public void forceScan() {
+        public void forceRefresh() {
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
                     triggerWifiScan();
+                    pushAllTelemetryToWeb();
                 }
             });
         }
@@ -256,36 +618,70 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void saveCsv(final String csvContent) {
+        public void saveVault(String jsonStr) {
+            prefs.edit().putString("wifi_vault_json", jsonStr).apply();
+        }
+
+        @JavascriptInterface
+        public String loadVault() {
+            return prefs.getString("wifi_vault_json", "[]");
+        }
+
+        @JavascriptInterface
+        public void copyToClipboard(final String label, final String text) {
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    String fileName = "wifi_mapping_" + System.currentTimeMillis() + ".csv";
+                    ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) {
+                        cm.setPrimaryClip(ClipData.newPlainText(label, text));
+                        Toast.makeText(MainActivity.this, "Disalin: " + label, Toast.LENGTH_SHORT).show();
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void openSystemWifiSettings() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));
+                    } catch (Exception ignored) {}
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void saveFileToDownloads(final String baseName, final String content, final String mime) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    String fileName = baseName + "_" + System.currentTimeMillis() + ".csv";
                     try {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                             ContentValues values = new ContentValues();
                             values.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
-                            values.put(MediaStore.Downloads.MIME_TYPE, "text/csv");
+                            values.put(MediaStore.Downloads.MIME_TYPE, mime);
                             Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
                             if (uri != null) {
                                 try (OutputStream out = getContentResolver().openOutputStream(uri)) {
-                                    if (out != null) {
-                                        out.write(csvContent.getBytes(StandardCharsets.UTF_8));
-                                    }
+                                    if (out != null) out.write(content.getBytes(StandardCharsets.UTF_8));
                                 }
-                                Toast.makeText(MainActivity.this, "Tersimpan di folder Download: " + fileName, Toast.LENGTH_LONG).show();
+                                Toast.makeText(MainActivity.this, "Tersimpan di Download: " + fileName, Toast.LENGTH_LONG).show();
                             }
                         } else {
                             File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
                             if (!dir.exists()) dir.mkdirs();
                             File file = new File(dir, fileName);
                             try (FileOutputStream fos = new FileOutputStream(file)) {
-                                fos.write(csvContent.getBytes(StandardCharsets.UTF_8));
+                                fos.write(content.getBytes(StandardCharsets.UTF_8));
                             }
                             Toast.makeText(MainActivity.this, "Tersimpan: " + file.getAbsolutePath(), Toast.LENGTH_LONG).show();
                         }
                     } catch (Exception e) {
-                        Toast.makeText(MainActivity.this, "Gagal menyimpan CSV: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                        Toast.makeText(MainActivity.this, "Gagal menyimpan: " + e.getMessage(), Toast.LENGTH_LONG).show();
                     }
                 }
             });
