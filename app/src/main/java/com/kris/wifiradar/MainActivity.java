@@ -20,6 +20,7 @@ import android.location.GnssStatus;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
+import android.net.DhcpInfo;
 import android.net.Uri;
 import android.net.wifi.ScanResult;
 import android.net.wifi.WifiInfo;
@@ -55,6 +56,8 @@ import android.widget.Toast;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -327,6 +330,12 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
     }
 
+    private String formatIntIp(int ipAddr) {
+        if (ipAddr == 0) return "-";
+        return String.format(Locale.US, "%d.%d.%d.%d",
+                (ipAddr & 0xff), (ipAddr >> 8 & 0xff), (ipAddr >> 16 & 0xff), (ipAddr >> 24 & 0xff));
+    }
+
     @SuppressLint("MissingPermission")
     private void pushAllTelemetryToWeb() {
         if (webView == null) return;
@@ -349,14 +358,19 @@ public class MainActivity extends Activity implements SensorEventListener {
             String connSsid = (conn != null && conn.getSSID() != null) ? conn.getSSID().replace("\"", "") : "";
             if ("<unknown ssid>".equalsIgnoreCase(connSsid)) connSsid = "";
             int linkSpeed = (conn != null) ? conn.getLinkSpeed() : -1;
-            int ipAddr = (conn != null) ? conn.getIpAddress() : 0;
-            String ipStr = (ipAddr != 0) ? String.format(Locale.US, "%d.%d.%d.%d",
-                    (ipAddr & 0xff), (ipAddr >> 8 & 0xff), (ipAddr >> 16 & 0xff), (ipAddr >> 24 & 0xff)) : "-";
+            String ipStr = (conn != null) ? formatIntIp(conn.getIpAddress()) : "-";
+
+            String gwStr = "-";
+            try {
+                DhcpInfo dhcp = wifiManager.getDhcpInfo();
+                if (dhcp != null && dhcp.gateway != 0) gwStr = formatIntIp(dhcp.gateway);
+            } catch (Exception ignored) {}
 
             wifiJson.append("\"connectedBssid\":\"").append(escapeJson(connBssid)).append("\",");
             wifiJson.append("\"connectedSsid\":\"").append(escapeJson(connSsid)).append("\",");
             wifiJson.append("\"txSpeedMbps\":").append(linkSpeed).append(",");
             wifiJson.append("\"localIp\":\"").append(ipStr).append("\",");
+            wifiJson.append("\"gatewayIp\":\"").append(gwStr).append("\",");
             wifiJson.append("\"networks\":[");
             for (int i = 0; i < results.size(); i++) {
                 ScanResult sr = results.get(i);
@@ -373,7 +387,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             }
             wifiJson.append("]");
         } else {
-            wifiJson.append("\"connectedBssid\":\"\",\"connectedSsid\":\"\",\"txSpeedMbps\":-1,\"localIp\":\"-\",\"networks\":[]");
+            wifiJson.append("\"connectedBssid\":\"\",\"connectedSsid\":\"\",\"txSpeedMbps\":-1,\"localIp\":\"-\",\"gatewayIp\":\"-\",\"networks\":[]");
         }
         wifiJson.append("}");
 
@@ -542,7 +556,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             computeFallbackOrientation();
         } else if (type == Sensor.TYPE_PRESSURE) {
             baroPressureHpa = event.values[0];
-            baroAltMeters = SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMOSPHERE, baroPressureHpa);
+            baroAltMeters = SensorManager.getAltitude(SensorManager.PRESSURE_STANDARD_ATMHERE, baroPressureHpa);
         }
 
         long now = System.currentTimeMillis();
@@ -623,6 +637,18 @@ public class MainActivity extends Activity implements SensorEventListener {
         mainHandler.removeCallbacks(periodicRunnable);
     }
 
+    private double probeTcpMs(String host, int port, int timeoutMs) {
+        long t0 = System.nanoTime();
+        try (Socket s = new Socket()) {
+            s.connect(new InetSocketAddress(host, port), timeoutMs);
+            return (System.nanoTime() - t0) / 1_000_000.0;
+        } catch (SecurityException se) {
+            return -2.0; // Izin INTERNET belum aktif
+        } catch (Exception e) {
+            return -1.0;
+        }
+    }
+
     public class AppBridge {
         @JavascriptInterface
         public void forceRefresh() {
@@ -639,6 +665,70 @@ public class MainActivity extends Activity implements SensorEventListener {
         @JavascriptInterface
         public void setAutoScan(boolean active) {
             isScanning = active;
+        }
+
+        @JavascriptInterface
+        public void runNetworkDiag() {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    String gwIp = "192.168.1.1";
+                    try {
+                        if (wifiManager != null) {
+                            DhcpInfo dhcp = wifiManager.getDhcpInfo();
+                            if (dhcp != null && dhcp.gateway != 0) gwIp = formatIntIp(dhcp.gateway);
+                        }
+                    } catch (Exception ignored) {}
+
+                    List<Double> netRtts = new ArrayList<>();
+                    int netLost = 0;
+                    boolean noPerm = false;
+                    for (int i = 0; i < 5; i++) {
+                        double ms = probeTcpMs("1.1.1.1", 53, 1000);
+                        if (ms == -2.0) { noPerm = true; break; }
+                        if (ms < 0) ms = probeTcpMs("8.8.8.8", 53, 1000);
+                        if (ms >= 0) netRtts.add(ms);
+                        else netLost++;
+                        try { Thread.sleep(90); } catch (InterruptedException ignored) {}
+                    }
+
+                    double gwMs = -1.0;
+                    if (!noPerm && !"-".equals(gwIp)) {
+                        gwMs = probeTcpMs(gwIp, 80, 600);
+                        if (gwMs < 0) gwMs = probeTcpMs(gwIp, 53, 600);
+                        if (gwMs < 0) gwMs = probeTcpMs(gwIp, 443, 600);
+                    }
+
+                    double avgMs = -1.0;
+                    double jitterMs = 0.0;
+                    if (!netRtts.isEmpty()) {
+                        double sum = 0;
+                        for (double v : netRtts) sum += v;
+                        avgMs = sum / netRtts.size();
+                        if (netRtts.size() > 1) {
+                            double diffSum = 0;
+                            for (int i = 1; i < netRtts.size(); i++) {
+                                diffSum += Math.abs(netRtts.get(i) - netRtts.get(i - 1));
+                            }
+                            jitterMs = diffSum / (netRtts.size() - 1);
+                        }
+                    }
+                    int lossPct = noPerm ? 100 : (netLost * 20);
+
+                    final String resJson = String.format(Locale.US,
+                            "{\"ok\":%b,\"noPerm\":%b,\"gwIp\":\"%s\",\"gwMs\":%.1f,\"inetMs\":%.1f,\"jitterMs\":%.1f,\"lossPct\":%d}",
+                            !netRtts.isEmpty(), noPerm, escapeJson(gwIp), gwMs, avgMs, jitterMs, lossPct);
+
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (webView != null) {
+                                webView.evaluateJavascript("if(window.onNetworkDiagResult) window.onNetworkDiagResult(" + resJson + ");", null);
+                            }
+                        }
+                    });
+                }
+            }).start();
         }
 
         @JavascriptInterface
