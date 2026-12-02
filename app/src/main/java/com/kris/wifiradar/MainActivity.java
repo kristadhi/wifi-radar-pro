@@ -3,11 +3,13 @@ package com.kris.wifiradar;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
@@ -229,6 +231,50 @@ public class MainActivity extends Activity implements SensorEventListener {
         webView.addJavascriptInterface(new AppBridge(), "AndroidBridge");
         setContentView(webView);
         webView.loadUrl("file:///android_asset/index.html");
+    }
+
+    @Override
+    public void onBackPressed() {
+        showExitChoiceDialog();
+    }
+
+    private void showExitChoiceDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle("Keluar dari Wi-Fi Radar Pro")
+                .setMessage("Pilih mode keluar aplikasi:")
+                .setPositiveButton("Keluar Keseluruhan", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        exitAppCompletely();
+                    }
+                })
+                .setNeutralButton("Minimize (Latar Belakang)", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        moveTaskToBack(true);
+                    }
+                })
+                .setNegativeButton("Batal", null)
+                .show();
+    }
+
+    private void exitAppCompletely() {
+        try {
+            isScanning = false;
+            mainHandler.removeCallbacks(periodicRunnable);
+            if (sensorManager != null) sensorManager.unregisterListener(this);
+            if (locationManager != null) {
+                locationManager.unregisterGnssStatusCallback(gnssCallback);
+                locationManager.removeUpdates(locationListener);
+            }
+        } catch (Exception ignored) {}
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            finishAndRemoveTask();
+        } else {
+            finish();
+        }
+        android.os.Process.killProcess(android.os.Process.myPid());
     }
 
     private void detectAvailableSensors() {
@@ -499,6 +545,9 @@ public class MainActivity extends Activity implements SensorEventListener {
         locJson.append("\"sessionSteps\":").append(sessionSteps).append(",");
         locJson.append("\"linAccel\":").append(String.format(Locale.US, "%.2f", linearAccelMs2)).append(",");
         locJson.append("\"gForce\":").append(String.format(Locale.US, "%.2f", totalGForce)).append(",");
+        locJson.append("\"azimuth\":").append(String.format(Locale.US, "%.1f", azimuthDeg)).append(",");
+        locJson.append("\"pitch\":").append(String.format(Locale.US, "%.1f", pitchDeg)).append(",");
+        locJson.append("\"roll\":").append(String.format(Locale.US, "%.1f", rollDeg)).append(",");
         locJson.append("\"sensors\":\"").append(escapeJson(activeSensorsStr)).append("\"");
         locJson.append("}");
 
@@ -807,11 +856,71 @@ public class MainActivity extends Activity implements SensorEventListener {
         @JavascriptInterface
         public void resetPedometerSession() {
             sessionSteps = 0L;
+            accelPeakArmed = false;
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (webView != null) {
+                        final String js = String.format(Locale.US,
+                                "if(window.onSensorTick) window.onSensorTick(%.2f, %.2f, %.1f, %.2f, %.2f, 0);",
+                                rollDeg, pitchDeg, azimuthDeg, linearAccelMs2, totalGForce);
+                        webView.evaluateJavascript(js, null);
+                    }
+                    pushAllTelemetryToWeb();
+                    Toast.makeText(MainActivity.this, "Sesi Pedometer direset ke 0", Toast.LENGTH_SHORT).show();
+                }
+            });
         }
 
         @JavascriptInterface
         public void addManualTestStep(int count) {
             recordStepsIncrement(count);
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    pushAllTelemetryToWeb();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void showExitMenu() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    showExitChoiceDialog();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void minimizeApp() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    moveTaskToBack(true);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void exitApp() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    exitAppCompletely();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void saveBtsLock(String jsonStr) {
+            prefs.edit().putString("bts_gps_lock_v1", jsonStr).apply();
+        }
+
+        @JavascriptInterface
+        public String loadBtsLock() {
+            return prefs.getString("bts_gps_lock_v1", "");
         }
 
         @JavascriptInterface
